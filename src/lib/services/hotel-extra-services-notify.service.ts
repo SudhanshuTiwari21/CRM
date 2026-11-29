@@ -185,7 +185,7 @@ export async function notifyHotelExtraServices(
     };
   }
 
-  let voucherDoc = booking.documents.find((d) => d.type === "VOUCHER");
+  let voucherDoc = booking.documents.find((d) => d.type === "VOUCHER") ?? null;
   if (!voucherDoc) {
     await generateBookingDocuments(bookingId, options?.userId);
     voucherDoc = await prisma.document.findFirst({

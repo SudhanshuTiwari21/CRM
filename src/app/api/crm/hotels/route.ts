@@ -1,6 +1,6 @@
 import { auth } from "@/lib/auth";
 import { listHotelProfiles } from "@/lib/services/hotel.service";
-import { hotelProfileSchema } from "@/lib/validators/hotel";
+import { hotelProfileSchema, normalizeHotelEmails } from "@/lib/validators/hotel";
 import { handleApiError, jsonOk, jsonError } from "@/lib/api-utils";
 import { upsertHotelProfile } from "@/lib/services/hotel.service";
 
@@ -24,8 +24,22 @@ export async function POST(request: Request) {
     if (!session?.user) return jsonError("Unauthorized", 401);
 
     const body = await request.json();
-    const input = hotelProfileSchema.parse(body);
-    const hotel = await upsertHotelProfile(input);
+    const parsed = hotelProfileSchema.parse(body);
+    const { email, emails } = normalizeHotelEmails({
+      emails: parsed.emails,
+      email: parsed.email,
+    });
+    const hotel = await upsertHotelProfile({
+      name: parsed.name,
+      address: parsed.address,
+      city: parsed.city,
+      country: parsed.country,
+      phone: parsed.phone,
+      email: email ?? undefined,
+      emails,
+      checkInTime: parsed.checkInTime,
+      checkOutTime: parsed.checkOutTime,
+    });
     return jsonOk(hotel, 201);
   } catch (error) {
     return handleApiError(error);
