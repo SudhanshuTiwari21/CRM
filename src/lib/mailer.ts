@@ -31,7 +31,7 @@ function renderTemplate(template: string, vars: Record<string, string>) {
   return template.replace(/\{\{(\w+)\}\}/g, (_, key) => vars[key] ?? "");
 }
 
-function wrapHtmlEmail(bodyHtml: string, companyName: string) {
+export function wrapHtmlEmail(bodyHtml: string, companyName: string) {
   return `<!DOCTYPE html>
 <html>
 <head>

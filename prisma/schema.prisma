@@ -243,6 +243,7 @@ model User {
   assignedLeadTasks LeadTask[]           @relation("LeadTaskAssignedTo")
   createdLeadTasks  LeadTask[]           @relation("LeadTaskCreatedBy")
   createdTripPlans  TripPlan[]           @relation("TripPlanCreatedBy")
+  flightWatchBookings FlightWatchBooking[] @relation("FlightWatchCreatedBy")
   accounts         Account[]
   sessions         Session[]
 
@@ -1021,4 +1022,65 @@ model TripPlanItem {
 
   @@index([tripPlanId])
   @@index([dayNumber])
+}
+
+/// Isolated FlightByte test module — not linked to main Booking / FlightBooking.
+enum FlightWatchStatus {
+  WATCHING
+  COMPLETED
+  FAILED
+  CANCELLED
+}
+
+model FlightWatchBooking {
+  id                 String            @id @default(cuid())
+  publicRef          String            @unique
+  customerName       String
+  customerEmail      String
+  customerPhone      String?
+  passengerName      String?
+  pnr                String?
+  carrier            String
+  flightNumber       String
+  departureDate      String
+  origin             String?
+  destination        String?
+  airlineName        String?
+  status             FlightWatchStatus @default(WATCHING)
+  subscriptionId     String?           @unique
+  webhookSecret      String?
+  flightKey          String?
+  subscriptionStatus String?
+  lastEventAt        DateTime?
+  lastSnapshot       Json?
+  errorMessage       String?
+  createdById        String?
+  createdAt          DateTime          @default(now())
+  updatedAt          DateTime          @updatedAt
+
+  createdBy User?              @relation("FlightWatchCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  events    FlightWatchEvent[]
+
+  @@index([customerEmail])
+  @@index([status])
+  @@index([departureDate])
+  @@index([carrier, flightNumber, departureDate])
+}
+
+model FlightWatchEvent {
+  id                  String   @id @default(cuid())
+  flightWatchBookingId String
+  eventId             String   @unique
+  eventType           String
+  changeTypes         Json?
+  summary             String?
+  payload             Json
+  emailSent           Boolean  @default(false)
+  emailError          String?
+  createdAt           DateTime @default(now())
+
+  booking FlightWatchBooking @relation(fields: [flightWatchBookingId], references: [id], onDelete: Cascade)
+
+  @@index([flightWatchBookingId])
+  @@index([createdAt])
 }

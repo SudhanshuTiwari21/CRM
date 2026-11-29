@@ -26,6 +26,7 @@ import {
   PanelLeftOpen,
   Compass,
   PlaneTakeoff,
+  Radar,
   type LucideIcon,
 } from "lucide-react";
 import { signOut, useSession } from "next-auth/react";
@@ -101,6 +102,16 @@ const navSections: NavSection[] = [
       { href: "/settings", label: "Settings", icon: Settings },
     ],
   },
+  {
+    label: "Labs",
+    items: [
+      {
+        href: "/flight-tracking",
+        label: "Test Flight Tracking",
+        icon: Radar,
+      },
+    ],
+  },
 ];
 
 function isPathActive(pathname: string, href: string) {
@@ -109,6 +120,9 @@ function isPathActive(pathname: string, href: string) {
   }
   if (href === "/accounting") {
     return pathname === "/accounting";
+  }
+  if (href === "/flight-tracking") {
+    return pathname === "/flight-tracking" || pathname.startsWith("/flight-tracking/");
   }
   return pathname === href || pathname.startsWith(`${href}/`);
 }
