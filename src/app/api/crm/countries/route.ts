@@ -1,0 +1,17 @@
+import { auth } from "@/lib/auth";
+import { jsonError, jsonOk, handleApiError } from "@/lib/api-utils";
+import { listCountries } from "@/lib/services/countries.service";
+
+export async function GET(request: Request) {
+  try {
+    const session = await auth();
+    if (!session?.user) return jsonError("Unauthorized", 401);
+
+    const { searchParams } = new URL(request.url);
+    const search = searchParams.get("search") || undefined;
+    const result = await listCountries(search);
+    return jsonOk(result);
+  } catch (error) {
+    return handleApiError(error);
+  }
+}

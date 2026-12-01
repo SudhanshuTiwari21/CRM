@@ -1032,6 +1032,29 @@ enum FlightWatchStatus {
   CANCELLED
 }
 
+/// Destination Management Companies — CRM catalog, brand-scoped.
+model DmcProfile {
+  id               String   @id @default(cuid())
+  brandId          CrmBrand @default(BOOK_TO_ROAM)
+  name             String
+  operationsEmail  String
+  salesPerson      String?
+  /// Extra contact emails (operations email is primary and stored separately).
+  emails           String[] @default([])
+  /// Display names of countries this DMC covers (e.g. "United Arab Emirates").
+  countries        String[] @default([])
+  /// ISO 3166-1 alpha-2 codes matching countries[] (e.g. "AE").
+  countryCodes     String[] @default([])
+  notes            String?
+  active           Boolean  @default(true)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@unique([brandId, name])
+  @@index([brandId])
+  @@index([active])
+}
+
 model FlightWatchBooking {
   id                 String            @id @default(cuid())
   publicRef          String            @unique
