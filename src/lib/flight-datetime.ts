@@ -171,3 +171,22 @@ export function formatFlightWallClock(
       return `${pad2(parts.day)}/${pad2(parts.month)}/${parts.year}, ${pad2(parts.hour)}:${pad2(parts.minute)}`;
   }
 }
+
+/** Invoice journey line: include date and/or time only when opted in. */
+export function formatInvoiceJourneyStamp(
+  value?: string | null,
+  opts?: { showDate?: boolean; showTiming?: boolean }
+) {
+  const parts = parseFlightDateTime(value);
+  if (!parts) return "";
+
+  const showDate = Boolean(opts?.showDate);
+  const showTiming = Boolean(opts?.showTiming);
+  if (!showDate && !showTiming) return "";
+
+  const date = `${pad2(parts.day)}/${pad2(parts.month)}/${parts.year}`;
+  const time = `${pad2(parts.hour)}:${pad2(parts.minute)}`;
+  if (showDate && showTiming) return `${date}, ${time}`;
+  if (showDate) return date;
+  return time;
+}

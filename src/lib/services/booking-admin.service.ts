@@ -15,6 +15,7 @@ import {
 } from "@/lib/gst-calculator";
 import { applyCardGatewayCharge } from "@/lib/payment-gateway";
 import type { FlightPassenger, FlightSegment, HotelGuest } from "@/types/booking";
+import { sumPassengerAncillaryCharges } from "@/lib/flight-fare-breakup";
 import { normalizeFlightSegments } from "@/lib/flight-datetime";
 import { normalizeHotelRooms, totalsFromHotelRooms } from "@/lib/hotel-rooms";
 import { logActivity } from "./activity.service";
@@ -22,7 +23,7 @@ import { generateBookingDocuments } from "./document.service";
 import { recordBookingPayment } from "./booking-payment.service";
 import { computeAmountDue, sumPaidPayments } from "@/lib/payment-utils";
 import { flightFieldsWithDeparture, maybeSendImmediateCheckInAssistanceAlert } from "./checkin-assistance.service";
-import { toDbAddonType } from "@/lib/flight-addon";
+import { fromDbAddonType, toDbAddonType } from "@/lib/flight-addon";
 import { formatCompanyBillingName, formatCustomerName } from "@/lib/utils";
 import { updateExistingCustomerFromBooking } from "./customer.service";
 import type { CashCustomerSnapshot, CashBillTo } from "@/lib/cash-customer";
@@ -151,18 +152,44 @@ export async function updateBookingAsAdmin(
         : booking.flightBooking.buyerGstin;
     const baseFare = input.baseFare ?? Number(booking.flightBooking.baseFare || 0);
     const serviceCharge = input.serviceCharge ?? Number(booking.flightBooking.serviceCharge || 0);
+    const serviceChargeGstMode =
+      input.serviceChargeGstMode ??
+      booking.flightBooking.serviceChargeGstMode ??
+      "EXTRA";
     const discountAmount = input.discountAmount ?? Number(booking.flightBooking.discountAmount || 0);
 
     let totalAmount = input.totalAmount;
-    if (agencyHasGst && (input.baseFare !== undefined || input.serviceCharge !== undefined || input.discountAmount !== undefined || input.invoiceTaxType !== undefined || input.buyerGstin !== undefined)) {
+    if (
+      agencyHasGst &&
+      (input.baseFare !== undefined ||
+        input.serviceCharge !== undefined ||
+        input.serviceChargeGstMode !== undefined ||
+        input.discountAmount !== undefined ||
+        input.invoiceTaxType !== undefined ||
+        input.buyerGstin !== undefined ||
+        input.passengers !== undefined)
+    ) {
       const tax = calculateFlightGst({
         serviceCharge,
+        serviceChargeGstMode,
         agencyStateCode,
         buyerGstin,
         buyerState: booking.flightBooking.buyerState ?? booking.customer.state,
         invoiceTaxType,
       });
-      totalAmount = calculateFlightInvoiceTotal(baseFare, serviceCharge, tax, discountAmount);
+      const addonFareSynced =
+        tripType === "ADDON_SERVICES" &&
+        (fromDbAddonType(booking.flightBooking.addonType) === "seat" ||
+          fromDbAddonType(booking.flightBooking.addonType) === "food" ||
+          input.addonType === "seat" ||
+          input.addonType === "food");
+      const ancillaryCharges = addonFareSynced ? 0 : sumPassengerAncillaryCharges(passengers);
+      totalAmount = calculateFlightInvoiceTotal(
+        baseFare + ancillaryCharges,
+        serviceCharge,
+        tax,
+        discountAmount
+      );
       const existingGateway = Number(booking.flightBooking.paymentGatewayCharge || 0);
       const gatewayApplied = applyCardGatewayCharge(
         totalAmount,
@@ -182,12 +209,16 @@ export async function updateBookingAsAdmin(
       flightData.buyerGstin = buyerGstin;
       flightData.baseFare = baseFare;
       flightData.serviceCharge = serviceCharge;
+      flightData.serviceChargeGstMode = serviceChargeGstMode;
       flightData.discountAmount = discountAmount || null;
       flightData.invoiceTaxType = invoiceTaxType;
       flightData.hsnSac = FLIGHT_SERVICE_HSN;
     } else {
       if (input.baseFare !== undefined) flightData.baseFare = input.baseFare;
       if (input.serviceCharge !== undefined) flightData.serviceCharge = input.serviceCharge;
+      if (input.serviceChargeGstMode !== undefined) {
+        flightData.serviceChargeGstMode = input.serviceChargeGstMode;
+      }
       if (input.discountAmount !== undefined) flightData.discountAmount = input.discountAmount;
       if (input.invoiceTaxType !== undefined) flightData.invoiceTaxType = input.invoiceTaxType;
       if (input.buyerGstin !== undefined) flightData.buyerGstin = input.buyerGstin?.toUpperCase() || null;
@@ -197,6 +228,11 @@ export async function updateBookingAsAdmin(
 
     if (input.invoiceNarration !== undefined) flightData.invoiceNarration = input.invoiceNarration;
     if (input.showPassengerName !== undefined) flightData.showPassengerName = input.showPassengerName;
+    if (input.showTravelDate !== undefined) flightData.showTravelDate = input.showTravelDate;
+    if (input.showJourneyTiming !== undefined) flightData.showJourneyTiming = input.showJourneyTiming;
+    if (input.combineInvoicePassengers !== undefined) {
+      flightData.combineInvoicePassengers = input.combineInvoicePassengers;
+    }
     if (input.msmeNumber !== undefined) flightData.msmeNumber = input.msmeNumber || null;
     if (input.cancellationPolicy !== undefined) flightData.cancellationPolicy = input.cancellationPolicy || null;
     if (input.includeCancellationPolicy !== undefined) {
@@ -232,6 +268,10 @@ export async function updateBookingAsAdmin(
           secondaryPnr: input.secondaryPnr ?? booking.flightBooking.secondaryPnr,
           showEticket: input.showEticket ?? booking.flightBooking.showEticket,
           showPassengerName: input.showPassengerName ?? booking.flightBooking.showPassengerName,
+          showTravelDate: input.showTravelDate ?? booking.flightBooking.showTravelDate,
+          showJourneyTiming: input.showJourneyTiming ?? booking.flightBooking.showJourneyTiming,
+          combineInvoicePassengers:
+            input.combineInvoicePassengers ?? booking.flightBooking.combineInvoicePassengers,
           checkInAssistance: input.checkInAssistance ?? booking.flightBooking.checkInAssistance,
         })
       );
@@ -250,18 +290,24 @@ export async function updateBookingAsAdmin(
         : booking.hotelBooking.buyerGstin;
     const baseFare = input.baseFare ?? Number(booking.hotelBooking.baseFare || 0);
     const serviceCharge = input.serviceCharge ?? Number(booking.hotelBooking.serviceCharge || 0);
+    const serviceChargeGstMode =
+      input.serviceChargeGstMode ??
+      booking.hotelBooking.serviceChargeGstMode ??
+      "EXTRA";
     const discountAmount = input.discountAmount ?? Number(booking.hotelBooking.discountAmount || 0);
 
     if (
       agencyHasGst &&
       (input.baseFare !== undefined ||
         input.serviceCharge !== undefined ||
+        input.serviceChargeGstMode !== undefined ||
         input.discountAmount !== undefined ||
         input.invoiceTaxType !== undefined ||
         input.buyerGstin !== undefined)
     ) {
       const tax = calculateFlightGst({
         serviceCharge,
+        serviceChargeGstMode,
         agencyStateCode,
         buyerGstin,
         buyerState: booking.hotelBooking.buyerState ?? booking.customer.state,
@@ -273,6 +319,7 @@ export async function updateBookingAsAdmin(
         tax,
         discountAmount
       );
+      hotelData.serviceChargeGstMode = serviceChargeGstMode;
       hotelData.cgstRate = tax.cgstRate;
       hotelData.sgstRate = tax.sgstRate;
       hotelData.igstRate = tax.igstRate;

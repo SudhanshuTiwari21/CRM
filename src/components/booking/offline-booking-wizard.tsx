@@ -23,6 +23,7 @@ import { formatCompanyBillingName, formatCustomerName } from "@/lib/utils";
 import { getFirstFormErrorMessage } from "@/lib/form-errors";
 import { buildAddonPlaceholderSegment, validateAddonBooking } from "@/lib/flight-addon";
 import { getReturnLegStartIndex } from "@/lib/flight-layover";
+import { syncPassengerSeatsFromSegments } from "@/lib/flight-seats";
 import { CustomerBillingSection } from "@/components/booking/customer-billing-section";
 import { FlightDateTimeInput } from "@/components/booking/flight-datetime-input";
 import {
@@ -76,6 +77,7 @@ const wizardSchema = z
   buyerGstin: z.string().optional(),
   baseFare: z.coerce.number().optional(),
   serviceCharge: z.coerce.number().optional(),
+  serviceChargeGstMode: z.enum(["EXTRA", "INCLUSIVE"]).optional(),
   discountAmount: z.coerce.number().optional(),
   invoiceNarration: z.string().optional(),
   msmeNumber: z.string().optional(),
@@ -89,9 +91,13 @@ const wizardSchema = z
   fareType: z.enum(["NORMAL", "CORP", "FLEXI", "UPFRONT"]).optional(),
   paymentGatewayCharge: z.coerce.number().min(0).optional(),
   flightInvoiceSubtotal: z.coerce.number().min(0).optional(),
+  pnr: z.string().optional(),
   secondaryPnr: z.string().optional(),
   showEticket: z.boolean().optional(),
   showPassengerName: z.boolean().optional(),
+  showTravelDate: z.boolean().optional(),
+  showJourneyTiming: z.boolean().optional(),
+  combineInvoicePassengers: z.boolean().optional(),
   checkInAssistance: z.boolean().optional(),
   stopCount: z.coerce.number().min(0).max(3).optional(),
   returnStopCount: z.coerce.number().min(0).max(3).optional(),
@@ -213,6 +219,7 @@ export function OfflineBookingWizard() {
       buyerGstin: "",
       baseFare: 0,
       serviceCharge: 0,
+      serviceChargeGstMode: "EXTRA",
       discountAmount: 0,
       invoiceNarration: "",
       msmeNumber: "",
@@ -228,8 +235,12 @@ export function OfflineBookingWizard() {
       flightInvoiceSubtotal: 0,
       stopCount: 0,
       returnStopCount: 0,
+      pnr: "",
       showEticket: false,
-      showPassengerName: true,
+      showPassengerName: false,
+      showTravelDate: false,
+      showJourneyTiming: false,
+      combineInvoicePassengers: false,
       checkInAssistance: false,
       airline: "IndiGo",
       segments: [{
@@ -432,10 +443,11 @@ export function OfflineBookingWizard() {
             data.addonType,
             data.passengers || [],
             data.addonCustomLabel,
-            data.addonCustomValue
+            data.addonCustomValue,
+            data.segments || []
           );
           if ((data.baseFare ?? 0) + (data.serviceCharge ?? 0) <= 0) {
-            throw new Error("Enter base fare and service charge for the add-on invoice");
+            throw new Error("Enter seat/meal charges and service charge for the add-on invoice");
           }
         } else if ((data.baseFare ?? 0) + (data.serviceCharge ?? 0) <= 0) {
           throw new Error("Enter base fare and service charge for the flight invoice");
@@ -492,8 +504,14 @@ export function OfflineBookingWizard() {
       if (productType === "FLIGHT") {
         const airline = data.airline?.trim() || "IndiGo";
         const isAddon = data.tripType === "ADDON_SERVICES";
+        const formSeats = data.segments?.[0]?.seats;
         const segments = isAddon
-          ? [buildAddonPlaceholderSegment(airline, data.addonFlightNumber, data.addonTravelDate)]
+          ? [
+              {
+                ...buildAddonPlaceholderSegment(airline, data.addonFlightNumber, data.addonTravelDate),
+                seats: formSeats,
+              },
+            ]
           : (data.segments || []).map((s) => ({
               ...s,
               airline,
@@ -504,11 +522,14 @@ export function OfflineBookingWizard() {
               toCity: s.toCity?.trim() || "",
             }));
 
-        const passengers = (data.passengers || []).map(({ baggagePreset, cabinBaggagePreset, ...p }) => {
-          void baggagePreset;
-          void cabinBaggagePreset;
-          return p;
-        });
+        const passengers = syncPassengerSeatsFromSegments(
+          (data.passengers || []).map(({ baggagePreset, cabinBaggagePreset, ...p }) => {
+            void baggagePreset;
+            void cabinBaggagePreset;
+            return p;
+          }),
+          segments
+        );
 
         payload = {
           productType: "FLIGHT",
@@ -520,6 +541,7 @@ export function OfflineBookingWizard() {
           buyerGstin: (data.buyerGstin || data.customer.gstin || "").trim() || undefined,
           baseFare: data.baseFare ?? 0,
           serviceCharge: data.serviceCharge ?? 0,
+          serviceChargeGstMode: data.serviceChargeGstMode === "INCLUSIVE" ? "INCLUSIVE" : "EXTRA",
           discountAmount: data.discountAmount ?? 0,
           invoiceNarration: data.invoiceNarration?.trim() || undefined,
           msmeNumber: data.msmeNumber?.trim() || undefined,
@@ -532,14 +554,25 @@ export function OfflineBookingWizard() {
           cabinClass: data.cabinClass || "ECONOMY",
           fareType: data.fareType || "NORMAL",
           paymentGatewayCharge: data.paymentGatewayCharge ?? 0,
+          pnr:
+            data.pnr?.trim().toUpperCase() ||
+            (data.tripType === "ROUND_TRIP"
+              ? data.segments?.[0]?.pnr?.trim().toUpperCase()
+              : data.segments?.[0]?.pnr?.trim().toUpperCase()) ||
+            undefined,
           secondaryPnr:
             data.tripType === "ROUND_TRIP"
-              ? data.segments?.[getReturnLegStartIndex(data.segments)]?.pnr?.trim() ||
-                data.secondaryPnr?.trim() ||
+              ? data.segments?.[getReturnLegStartIndex(data.segments)]?.pnr?.trim().toUpperCase() ||
+                data.secondaryPnr?.trim().toUpperCase() ||
                 undefined
-              : data.segments?.[1]?.pnr?.trim() || data.secondaryPnr?.trim() || undefined,
+              : data.segments?.[1]?.pnr?.trim().toUpperCase() ||
+                data.secondaryPnr?.trim().toUpperCase() ||
+                undefined,
           showEticket: isAddon ? false : data.showEticket || false,
-          showPassengerName: data.showPassengerName !== false,
+          showPassengerName: Boolean(data.showPassengerName),
+          showTravelDate: Boolean(data.showTravelDate),
+          showJourneyTiming: Boolean(data.showJourneyTiming),
+          combineInvoicePassengers: Boolean(data.combineInvoicePassengers),
           checkInAssistance: isAddon ? false : data.checkInAssistance || false,
           airline,
           segments,
@@ -572,6 +605,7 @@ export function OfflineBookingWizard() {
           buyerGstin: (data.buyerGstin || data.customer.gstin || "").trim() || undefined,
           baseFare: data.baseFare ?? 0,
           serviceCharge: data.serviceCharge ?? 0,
+          serviceChargeGstMode: data.serviceChargeGstMode === "INCLUSIVE" ? "INCLUSIVE" : "EXTRA",
           discountAmount: data.discountAmount || undefined,
           invoiceNarration: data.invoiceNarration?.trim() || undefined,
           msmeNumber: data.msmeNumber?.trim() || undefined,

@@ -45,6 +45,8 @@ export function HotelInvoiceFields({ form }: HotelInvoiceFieldsProps) {
   const customerGstin = form.watch("customer.gstin") as string | undefined;
   const baseFare = Number(form.watch("baseFare") || 0);
   const serviceCharge = Number(form.watch("serviceCharge") || 0);
+  const serviceChargeGstMode =
+    form.watch("serviceChargeGstMode") === "INCLUSIVE" ? "INCLUSIVE" : "EXTRA";
   const discountAmount = Number(form.watch("discountAmount") || 0);
 
   useEffect(() => {
@@ -57,11 +59,12 @@ export function HotelInvoiceFields({ form }: HotelInvoiceFieldsProps) {
     () =>
       calculateFlightGst({
         serviceCharge,
+        serviceChargeGstMode,
         agencyStateCode,
         buyerGstin: buyerGstin || customerGstin,
         invoiceTaxType: invoiceTaxType || "NON_ITC",
       }),
-    [serviceCharge, agencyStateCode, buyerGstin, customerGstin, invoiceTaxType]
+    [serviceCharge, serviceChargeGstMode, agencyStateCode, buyerGstin, customerGstin, invoiceTaxType]
   );
 
   const invoiceSubtotal = useMemo(
@@ -115,7 +118,37 @@ export function HotelInvoiceFields({ form }: HotelInvoiceFieldsProps) {
         <div className="space-y-2">
           <Label>Service Charge (INR) *</Label>
           <Input {...form.register("serviceCharge")} type="number" min={0} step="0.01" />
-          <p className="text-xs text-muted-foreground">Agency fee — GST applies on this amount.</p>
+          <div className="flex gap-2 pt-1">
+            <button
+              type="button"
+              className={`rounded-md border px-3 py-1.5 text-xs font-medium ${
+                serviceChargeGstMode === "EXTRA"
+                  ? "border-primary bg-primary text-primary-foreground"
+                  : "bg-background text-muted-foreground"
+              }`}
+              onClick={() => form.setValue("serviceChargeGstMode", "EXTRA", { shouldDirty: true })}
+            >
+              GST Extra
+            </button>
+            <button
+              type="button"
+              className={`rounded-md border px-3 py-1.5 text-xs font-medium ${
+                serviceChargeGstMode === "INCLUSIVE"
+                  ? "border-primary bg-primary text-primary-foreground"
+                  : "bg-background text-muted-foreground"
+              }`}
+              onClick={() =>
+                form.setValue("serviceChargeGstMode", "INCLUSIVE", { shouldDirty: true })
+              }
+            >
+              GST Inclusive
+            </button>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            {serviceChargeGstMode === "INCLUSIVE"
+              ? `Inclusive of GST · Taxable ${formatInr(tax.taxableValue)}`
+              : "Agency fee — GST Extra @ 18% on this amount."}
+          </p>
         </div>
         <div className="space-y-2">
           <Label>Discount (INR)</Label>

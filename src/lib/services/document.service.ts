@@ -74,6 +74,13 @@ export async function readDocumentBuffer(
   doc: { storagePath: string; fileName: string; bookingId: string; type: DocumentType; generatedAt?: Date },
   options?: { userId?: string }
 ) {
+  // Combined invoices are generated separately — never regenerate via single-booking docs.
+  if (doc.type === "COMBINED_INVOICE") {
+    const existing = await resolveDocumentPath(doc.storagePath, doc.fileName);
+    if (!existing) throw new Error(`Combined invoice file not found: ${doc.fileName}`);
+    return fs.readFile(existing);
+  }
+
   const stale = await documentsAreStaleForCurrentBrand([doc], doc.generatedAt);
   if (!stale) {
     const existing = await resolveDocumentPath(doc.storagePath, doc.fileName);
@@ -252,6 +259,8 @@ export async function generateBookingDocuments(bookingId: string, userId?: strin
   }
 
   for (const stale of existingDocs) {
+    // Keep manually generated combined invoices when regenerating booking docs.
+    if (stale.type === "COMBINED_INVOICE") continue;
     if (!generatedTypes.includes(stale.type)) {
       try {
         await fs.unlink(stale.storagePath);

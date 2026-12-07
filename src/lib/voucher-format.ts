@@ -2,6 +2,12 @@ import { format } from "date-fns";
 import type { CabinClass } from "@prisma/client";
 import type { FlightPassenger, FlightSegment } from "@/types/booking";
 import { getAirportDisplay } from "@/lib/airport-names";
+import {
+  buildBaseFareLines,
+  passengerDisplayName,
+  passengerHasPaidMeal,
+  passengerHasSeat,
+} from "@/lib/flight-fare-breakup";
 import { computeLayoverDuration, getReturnLegStartIndex } from "@/lib/flight-layover";
 import { formatFlightWallClock } from "@/lib/flight-datetime";
 
@@ -128,6 +134,51 @@ export function voucherPaymentBreakdown(params: {
     discount: params.discount,
     total: params.total,
   };
+}
+
+/** Per-passenger price rows for voucher payment block (avoids a confusing lump-sum Price). */
+export function voucherPassengerFareRows(
+  passengers: FlightPassenger[],
+  baseFare: number
+): { label: string; amount: number }[] {
+  const lines = buildBaseFareLines(passengers, baseFare);
+  if (lines.length === 0) {
+    return [{ label: "Price", amount: baseFare }];
+  }
+
+  return lines.map((line, idx) => {
+    const name =
+      passengerDisplayName(line.passenger) ||
+      `${paxTypeLabel(line.passenger.paxType)} ${idx + 1}`;
+    return {
+      label: `Price - ${name}`,
+      amount: line.amount,
+    };
+  });
+}
+
+/** Seat / meal charge rows for voucher payment block. */
+export function voucherAncillaryFareRows(
+  passengers: FlightPassenger[]
+): { label: string; amount: number }[] {
+  const rows: { label: string; amount: number }[] = [];
+  passengers.forEach((pax, idx) => {
+    const name =
+      passengerDisplayName(pax) || `${paxTypeLabel(pax.paxType)} ${idx + 1}`;
+    if (passengerHasSeat(pax) && Number(pax.seatCharge || 0) > 0) {
+      rows.push({
+        label: `Seat Charges - ${name}${pax.seat?.trim() ? ` (${pax.seat.trim()})` : ""}`,
+        amount: Number(pax.seatCharge),
+      });
+    }
+    if (passengerHasPaidMeal(pax) && Number(pax.mealCharge || 0) > 0) {
+      rows.push({
+        label: `Meal Charges - ${name}`,
+        amount: Number(pax.mealCharge),
+      });
+    }
+  });
+  return rows;
 }
 
 export function formatVoucherInr(amount: number, useRupeeSymbol = true) {

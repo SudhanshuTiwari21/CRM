@@ -33,6 +33,13 @@ import {
 } from "@/components/booking/saved-passenger-picker";
 import { FlightCancellationPolicyFields } from "@/components/booking/flight-cancellation-policy-fields";
 import { FlightDateTimeInput } from "@/components/booking/flight-datetime-input";
+import {
+  getSegmentSeat,
+  setSegmentSeatAssignments,
+  syncPassengerSeatsFromSegments,
+} from "@/lib/flight-seats";
+import { passengerDisplayName } from "@/lib/flight-fare-breakup";
+import type { FlightSegment } from "@/types/booking";
 
 interface FlightBookingFieldsProps {
   form: UseFormReturn<WizardForm>;
@@ -55,6 +62,7 @@ function emptySegment(airline: string, from?: { airport: string; city: string })
     departureAt: "",
     arrivalAt: "",
     layoverType: "connection" as const,
+    seats: [] as Array<{ passengerIndex: number; seat: string }>,
   };
 }
 
@@ -83,6 +91,34 @@ export function FlightBookingFields({
 
   function returnLegStartIndex() {
     return getReturnLegStartIndex(segments);
+  }
+
+  function updateSegmentSeat(segmentIndex: number, passengerIndex: number, seat: string) {
+    const currentSegments = (form.getValues("segments") || []) as FlightSegment[];
+    const current = currentSegments[segmentIndex];
+    if (!current) return;
+    const nextSegments = currentSegments.map((seg, idx) =>
+      idx === segmentIndex ? setSegmentSeatAssignments(seg, passengerIndex, seat) : seg
+    );
+    form.setValue("segments", nextSegments as WizardForm["segments"], { shouldDirty: true });
+    const passengers = form.getValues("passengers") || [];
+    const synced = syncPassengerSeatsFromSegments(passengers, nextSegments);
+    synced.forEach((pax, idx) => {
+      form.setValue(`passengers.${idx}.seat`, pax.seat || "", { shouldDirty: true });
+      if (!pax.seat?.trim()) {
+        form.setValue(`passengers.${idx}.seatCharge`, undefined, { shouldDirty: true });
+      }
+    });
+  }
+
+  function passengerSeatLabel(passengerIndex: number) {
+    const pax = (form.watch("passengers") || [])[passengerIndex];
+    if (!pax) return `Passenger ${passengerIndex + 1}`;
+    return (
+      passengerDisplayName(pax) ||
+      `${pax.title || ""} ${pax.firstName || ""}`.trim() ||
+      `Passenger ${passengerIndex + 1}`
+    );
   }
 
   function shouldShowLayoverAfter(i: number) {
@@ -340,7 +376,7 @@ export function FlightBookingFields({
           <div>
             <Label className="text-base">Add-on Service Type</Label>
             <p className="text-xs text-muted-foreground mb-2">
-              Book seat selection, meal, or other services for an existing ticket. Use the invoice section below for base fare and service charge (same as regular bookings).
+              For seat-only: choose Seat Selection, enter original ticket PNR, passenger seat number(s), then enter Seat Charges in the fare section below.
             </p>
             <Select
               value={addonType}
@@ -353,6 +389,25 @@ export function FlightBookingFields({
                 ))}
               </SelectContent>
             </Select>
+          </div>
+
+          <div className="space-y-2">
+            <Label>
+              Original Ticket PNR{addonType === "seat" ? " *" : " (optional)"}
+            </Label>
+            <Input
+              value={form.watch("pnr") || ""}
+              onChange={(e) =>
+                form.setValue("pnr", e.target.value.toUpperCase(), { shouldDirty: true })
+              }
+              placeholder="Airline PNR from the original ticket"
+              className="font-mono tracking-wide"
+            />
+            {addonType === "seat" ? (
+              <p className="text-xs text-muted-foreground">
+                Required for seat add-on so the charge maps to the existing booking.
+              </p>
+            ) : null}
           </div>
 
           {addonType === "custom" && (
@@ -381,6 +436,29 @@ export function FlightBookingFields({
               />
             </div>
           </div>
+
+          {(addonType === "seat" || addonType === "custom") && (
+            <div className="space-y-3 rounded-lg border bg-background/70 p-3">
+              <div>
+                <Label className="text-sm">
+                  {addonType === "seat" ? "Seat Numbers *" : "Seat Numbers (optional)"}
+                </Label>
+                <p className="text-xs text-muted-foreground">
+                  Enter seats here in the airline / add-on area (not under passengers).
+                </p>
+              </div>
+              {(form.watch("passengers") || []).map((_, paxIndex) => (
+                <div key={`addon-seat-${paxIndex}`} className="grid gap-2 sm:grid-cols-[1fr_140px] sm:items-center">
+                  <Label className="text-xs font-normal">{passengerSeatLabel(paxIndex)}</Label>
+                  <Input
+                    placeholder="e.g. 12A"
+                    value={getSegmentSeat(segments[0], paxIndex)}
+                    onChange={(e) => updateSegmentSeat(0, paxIndex, e.target.value)}
+                  />
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       ) : null}
 
@@ -579,6 +657,25 @@ export function FlightBookingFields({
                 return <div className="space-y-2"><Label className="text-xs">Segment PNR</Label><Input {...form.register(`segments.${i}.pnr`)} placeholder="Optional" /></div>;
               })()}
             </div>
+
+            <div className="space-y-3 rounded-lg border border-dashed bg-muted/20 p-3">
+              <div>
+                <Label className="text-sm">Seats for this flight</Label>
+                <p className="text-xs text-muted-foreground">
+                  Round-trip / multi-stop can have different seats on each leg.
+                </p>
+              </div>
+              {(form.watch("passengers") || []).map((_, paxIndex) => (
+                <div key={`seg-${i}-seat-${paxIndex}`} className="grid gap-2 sm:grid-cols-[1fr_140px] sm:items-center">
+                  <Label className="text-xs font-normal">{passengerSeatLabel(paxIndex)}</Label>
+                  <Input
+                    placeholder="e.g. 12A"
+                    value={getSegmentSeat(segments[i], paxIndex)}
+                    onChange={(e) => updateSegmentSeat(i, paxIndex, e.target.value)}
+                  />
+                </div>
+              ))}
+            </div>
           </div>
 
           {shouldShowLayoverAfter(i) && (
@@ -659,7 +756,6 @@ export function FlightBookingFields({
           const paxType = form.watch(`passengers.${i}.paxType`) || "adult";
           const baggagePreset = form.watch(`passengers.${i}.baggagePreset`) || "";
           const cabinBaggagePreset = form.watch(`passengers.${i}.cabinBaggagePreset`) || "7 KG";
-          const seat = form.watch(`passengers.${i}.seat`);
           return (
             <div key={field.id} className="space-y-3 rounded-lg border p-4">
               <div className="flex flex-wrap items-start gap-2">
@@ -730,22 +826,17 @@ export function FlightBookingFields({
               </div>
 
               <div className="grid gap-3 sm:grid-cols-2">
-                <div className="space-y-2">
-                  <Label className="text-xs">
-                    {isAddonTrip
-                      ? addonType === "seat"
-                        ? "Seat Number *"
-                        : "Seat Number (optional)"
-                      : "Seat"}
-                  </Label>
-                  <Input {...form.register(`passengers.${i}.seat`)} placeholder="e.g. 12A" />
-                </div>
-                {(!isAddonTrip && seat) || (isAddonTrip && addonType === "food") ? (
+                {!isAddonTrip || addonType === "food" ? (
                   <div className="space-y-2">
                     <Label className="text-xs">{isAddonTrip ? "Meal Preference *" : "Meal Preference"}</Label>
                     <Select
                       value={form.watch(`passengers.${i}.meal`) || (isAddonTrip ? "veg" : "none")}
-                      onValueChange={(v) => form.setValue(`passengers.${i}.meal`, v as "veg" | "nonveg" | "none")}
+                      onValueChange={(v) => {
+                        form.setValue(`passengers.${i}.meal`, v as "veg" | "nonveg" | "none");
+                        if (v === "none") {
+                          form.setValue(`passengers.${i}.mealCharge`, undefined, { shouldDirty: true });
+                        }
+                      }}
                     >
                       <SelectTrigger><SelectValue /></SelectTrigger>
                       <SelectContent>

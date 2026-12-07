@@ -4,15 +4,32 @@ import type { AgencySettings, Booking, Customer, FlightBooking, HotelBooking, Pa
 import type { FlightPassenger, FlightSegment } from "@/types/booking";
 import { format } from "date-fns";
 import { extractPanFromGstin } from "@/lib/gstin-lookup";
-import { getStateCodeFromGstin } from "@/lib/gst-calculator";
+import { getStateCodeFromGstin, serviceChargeTaxableValue } from "@/lib/gst-calculator";
 import { amountInWordsInr } from "@/lib/number-to-words";
 import { CABIN_CLASS_OPTIONS, fareTypeLabel } from "@/lib/constants/flight";
 import { PdfLogo } from "@/templates/pdf/pdf-logo";
 import { brandUsesSquareLogo } from "@/lib/branding";
 import { buildFullRoute, buildSectorLegs, buildSectorSummary } from "@/lib/flight-layover";
-import { buildBaseFareLines, farePassengerQtyLabel, passengerDisplayName, paxTypeUnitLabel } from "@/lib/flight-fare-breakup";
+import {
+  buildBaseFareLines,
+  buildCombinedBaseFareLine,
+  combinedPassengerNames,
+  farePassengerQtyLabel,
+  passengerDisplayName,
+  passengerHasPaidMeal,
+  passengerHasSeat,
+  paxTypeUnitLabel,
+  sumPassengerAncillaryCharges,
+} from "@/lib/flight-fare-breakup";
+import { formatInvoiceJourneyStamp } from "@/lib/flight-datetime";
 import { formatInvoiceBuyerName } from "@/lib/cash-customer";
 import { addonDetailLines, addonTypeLabel } from "@/lib/flight-addon";
+import {
+  passengerLegFareAmounts,
+  resolveRoundTripPnrs,
+  shouldSplitRoundTripFareSections,
+  splitRoundTripSegments,
+} from "@/lib/invoice-round-trip";
 
 const styles = StyleSheet.create({
   page: { padding: 28, fontSize: 8, fontFamily: "Helvetica", color: "#000" },
@@ -127,7 +144,13 @@ export function InvoicePDF({
   );
 
   const baseFare = hasGstInvoice ? Number(taxSource!.baseFare) : Number(booking.totalAmount);
-  const serviceCharge = hasGstInvoice ? Number(taxSource!.serviceCharge) : 0;
+  const serviceChargeEntered = hasGstInvoice ? Number(taxSource!.serviceCharge) : 0;
+  const serviceChargeGstMode =
+    (taxSource as { serviceChargeGstMode?: string } | null)?.serviceChargeGstMode || "EXTRA";
+  const serviceChargeTaxable = hasGstInvoice
+    ? serviceChargeTaxableValue(serviceChargeEntered, serviceChargeGstMode)
+    : 0;
+  const serviceCharge = serviceChargeTaxable;
   const discount = hasGstInvoice ? Number(taxSource!.discountAmount || 0) : 0;
   const cgst = hasGstInvoice ? Number(taxSource!.cgstAmount || 0) : 0;
   const sgst = hasGstInvoice ? Number(taxSource!.sgstAmount || 0) : 0;
@@ -135,16 +158,36 @@ export function InvoicePDF({
   const totalTax = cgst + sgst + igst;
   const gatewayCharge =
     hasGstInvoice && flight?.baseFare != null ? Number(flight.paymentGatewayCharge || 0) : 0;
+  const ancillaryCharges = flight ? sumPassengerAncillaryCharges(passengers) : 0;
+  // Inclusive: taxable + tax = entered amount. Extra: taxable + tax = entered + GST.
   const grandTotal = hasGstInvoice
-    ? baseFare + serviceCharge + totalTax - discount + gatewayCharge
+    ? baseFare + ancillaryCharges + serviceChargeTaxable + totalTax - discount + gatewayCharge
     : Number(booking.totalAmount);
 
   const sector = buildSectorSummary(segments, flight?.tripType);
   const sectorLegs = buildSectorLegs(segments, flight?.tripType);
   const travelDate = buildTravelDates(segments) || format(booking.createdAt, "dd/MM/yyyy");
+  const roundTripPnrs = resolveRoundTripPnrs({
+    bookingPnr: booking.pnr,
+    secondaryPnr: flight?.secondaryPnr,
+    segments,
+  });
+  const splitRoundTripSections = shouldSplitRoundTripFareSections({
+    tripType: flight?.tripType,
+    outboundPnr: roundTripPnrs.outboundPnr,
+    returnPnr: roundTripPnrs.returnPnr,
+  });
+  const { outbound: outboundSegments, returning: returnSegments } = splitRoundTripSegments(segments);
+
   const pnrLine = [
-    booking.pnr ? `PNR: ${booking.pnr}` : null,
-    flight?.secondaryPnr ? `Return PNR: ${flight.secondaryPnr}` : null,
+    roundTripPnrs.outboundPnr
+      ? `PNR: ${roundTripPnrs.outboundPnr}`
+      : booking.pnr
+        ? `PNR: ${booking.pnr}`
+        : null,
+    !splitRoundTripSections && roundTripPnrs.returnPnr
+      ? `Return PNR: ${roundTripPnrs.returnPnr}`
+      : null,
     hotel?.confirmationNo ? `Confirmation: ${hotel.confirmationNo}` : null,
   ]
     .filter(Boolean)
@@ -155,8 +198,13 @@ export function InvoicePDF({
   const placeOfSupply = taxSource?.placeOfSupply || buyerState || agency.state;
   const msmeNumber = taxSource?.msmeNumber || (agency.msmeRegistered ? agency.msmeNumber : null);
   const hsnSac = taxSource?.hsnSac || (isHotelInvoice ? "998552" : "998551");
-  const fareLines = flight ? buildBaseFareLines(passengers, baseFare) : [];
-  const qtyLabel = flight ? farePassengerQtyLabel(fareLines) : "1";
+  const allFareLines = flight ? buildBaseFareLines(passengers, baseFare) : [];
+  const combinePassengers = Boolean(flight?.combineInvoicePassengers);
+  const combinedFareLine = flight && combinePassengers
+    ? buildCombinedBaseFareLine(passengers, baseFare)
+    : null;
+  const fareLines = combinePassengers && combinedFareLine ? [combinedFareLine] : allFareLines;
+  const qtyLabel = flight ? farePassengerQtyLabel(allFareLines) : "1";
 
   const fareDescription = flight
     ? flight.tripType === "ADDON_SERVICES"
@@ -166,21 +214,56 @@ export function InvoicePDF({
       ? `${hotel.propertyName} (Hotel Charges Reimbursement)`
       : `${booking.productType} Booking`;
 
-  const showPassengerName = flight?.showPassengerName !== false;
+  const showPassengerName = Boolean(flight?.showPassengerName);
+  const showTravelDate = Boolean(flight?.showTravelDate);
+  const showJourneyTiming = Boolean(flight?.showJourneyTiming);
   const invoiceNarration = flight?.invoiceNarration || hotel?.invoiceNarration || null;
+
+  function buildLegDetailLines(legSegments: FlightSegment[], pnrLabel: string, pnrValue: string) {
+    if (!flight) return [] as string[];
+    const legSummary = buildSectorSummary(legSegments, flight.tripType === "ROUND_TRIP" ? "ONE_WAY" : flight.tripType);
+    const legLegs = buildSectorLegs(legSegments, flight.tripType === "ROUND_TRIP" ? "ONE_WAY" : flight.tripType);
+    const legTravelDate = buildTravelDates(legSegments);
+    return [
+      pnrValue ? `${pnrLabel}: ${pnrValue}` : null,
+      legSummary ? `Sector: ${legSummary}` : null,
+      ...legLegs.map((leg, i) => {
+        const stamp = formatInvoiceJourneyStamp(legSegments[i]?.departureAt, {
+          showDate: showTravelDate,
+          showTiming: showJourneyTiming,
+        });
+        return stamp ? `${leg.label}: ${leg.sector} (${stamp})` : `${leg.label}: ${leg.sector}`;
+      }),
+      showTravelDate && legTravelDate ? `Travel Date: ${legTravelDate}` : null,
+      flight.cabinClass ? `Class: ${cabinLabel(flight.cabinClass)}` : null,
+      flight.fareType ? `Fare Type: ${fareTypeLabel(flight.fareType)}` : null,
+    ].filter(Boolean) as string[];
+  }
 
   const itineraryDetailLines = flight
     ? ([
         pnrLine,
         ...(flight.tripType === "ADDON_SERVICES"
-          ? addonDetailLines(flight.addonType, flight.addonCustomLabel, flight.addonCustomValue, passengers)
+          ? addonDetailLines(
+              flight.addonType,
+              flight.addonCustomLabel,
+              flight.addonCustomValue,
+              passengers,
+              segments
+            )
           : []),
         sector && flight.tripType !== "ADDON_SERVICES" ? `Sector: ${sector}` : null,
-        ...sectorLegs.map((leg) => `${leg.label}: ${leg.sector} (${leg.date || "-"})`),
+        ...sectorLegs.map((leg, i) => {
+          const stamp = formatInvoiceJourneyStamp(segments[i]?.departureAt, {
+            showDate: showTravelDate,
+            showTiming: showJourneyTiming,
+          });
+          return stamp ? `${leg.label}: ${leg.sector} (${stamp})` : `${leg.label}: ${leg.sector}`;
+        }),
         segments.length > 1 && flight.tripType !== "ROUND_TRIP"
           ? `Route: ${buildFullRoute(segments)}`
           : null,
-        travelDate ? `Travel Date: ${travelDate}` : null,
+        showTravelDate && travelDate ? `Travel Date: ${travelDate}` : null,
         flight.cabinClass ? `Class: ${cabinLabel(flight.cabinClass)}` : null,
         flight.fareType ? `Fare Type: ${fareTypeLabel(flight.fareType)}` : null,
       ].filter(Boolean) as string[])
@@ -193,6 +276,81 @@ export function InvoicePDF({
           `${hotel.nights} night(s) · ${hotel.roomsCount} room(s) · ${hotel.roomType}`,
         ].filter(Boolean) as string[])
       : [];
+
+  type InvoiceFareRow = {
+    key: string;
+    title: string;
+    details: string[];
+    amount: number;
+    unit: string;
+    qty: number;
+    rate: number;
+  };
+
+  const invoiceFareRows: InvoiceFareRow[] = [];
+  if (flight) {
+    fareLines.forEach((line, idx) => {
+      const typeLabel = paxTypeUnitLabel(line.passenger);
+      const typeCounters = fareLines
+        .slice(0, idx + 1)
+        .filter((l) => (l.passenger.paxType || "adult") === (line.passenger.paxType || "adult"))
+        .length;
+      const combinedNames = combinedPassengerNames(passengers);
+      const paxName = combinePassengers
+        ? showPassengerName && combinedNames
+          ? combinedNames
+          : qtyLabel
+        : showPassengerName
+          ? passengerDisplayName(line.passenger)
+          : `${typeLabel} ${typeCounters}`;
+      const unit = combinePassengers ? "Pax" : typeLabel;
+      const qty = combinePassengers ? allFareLines.length || 1 : 1;
+      const rate =
+        combinePassengers && allFareLines.length > 1
+          ? Math.round((line.amount / allFareLines.length) * 100) / 100
+          : line.amount;
+
+      if (splitRoundTripSections) {
+        const legs = passengerLegFareAmounts(line.passenger, line.amount);
+        invoiceFareRows.push({
+          key: `outbound-fare-${idx}`,
+          title: `${flight.airline} Airlines (Outbound Fare Reimbursement) Domestic - ${paxName}`,
+          details: buildLegDetailLines(
+            outboundSegments,
+            "PNR",
+            roundTripPnrs.outboundPnr
+          ),
+          amount: legs.outbound,
+          unit,
+          qty,
+          rate: combinePassengers && allFareLines.length > 1
+            ? Math.round((legs.outbound / allFareLines.length) * 100) / 100
+            : legs.outbound,
+        });
+        invoiceFareRows.push({
+          key: `return-fare-${idx}`,
+          title: `${flight.airline} Airlines (Return Fare Reimbursement) Domestic - ${paxName}`,
+          details: buildLegDetailLines(returnSegments, "Return PNR", roundTripPnrs.returnPnr),
+          amount: legs.returning,
+          unit,
+          qty,
+          rate: combinePassengers && allFareLines.length > 1
+            ? Math.round((legs.returning / allFareLines.length) * 100) / 100
+            : legs.returning,
+        });
+      } else {
+        invoiceFareRows.push({
+          key: `fare-${idx}`,
+          title: `${fareDescription} - ${paxName}`,
+          details: itineraryDetailLines,
+          amount: line.amount,
+          unit,
+          qty,
+          rate,
+        });
+      }
+    });
+  }
 
   const gstRateLabel =
     igst > 0
@@ -290,39 +448,26 @@ export function InvoicePDF({
               </View>
 
               {flight
-                ? fareLines.map((line, idx) => {
-                    const typeLabel = paxTypeUnitLabel(line.passenger);
-                    const typeCounters = fareLines
-                      .slice(0, idx + 1)
-                      .filter((l) => (l.passenger.paxType || "adult") === (line.passenger.paxType || "adult"))
-                      .length;
-                    const paxName = showPassengerName
-                      ? passengerDisplayName(line.passenger)
-                      : `${typeLabel} ${typeCounters}`;
-                    return (
-                      <View style={styles.tableRow} key={`fare-row-${idx}`}>
-                        <Text style={[styles.td, col.sl]}>{idx + 1}</Text>
-                        <View style={[styles.td, col.desc]}>
-                          <Text style={styles.descTitle}>
-                            {fareDescription} - {paxName}
+                ? invoiceFareRows.map((row, idx) => (
+                    <View style={styles.tableRow} key={row.key}>
+                      <Text style={[styles.td, col.sl]}>{idx + 1}</Text>
+                      <View style={[styles.td, col.desc]}>
+                        <Text style={styles.descTitle}>{row.title}</Text>
+                        {row.details.map((detail) => (
+                          <Text key={`${row.key}-${detail}`} style={styles.descBullet}>
+                            • {detail}
                           </Text>
-                          {idx === 0 &&
-                            itineraryDetailLines.map((detail) => (
-                              <Text key={detail} style={styles.descBullet}>
-                                • {detail}
-                              </Text>
-                            ))}
-                        </View>
-                        <Text style={[styles.td, col.hsn]}>-</Text>
-                        <Text style={[styles.td, col.gst, styles.right]}>-</Text>
-                        <Text style={[styles.td, col.qty, styles.right]}>1</Text>
-                        <Text style={[styles.td, col.rate, styles.right]}>{inr(line.amount)}</Text>
-                        <Text style={[styles.td, col.per]}>{typeLabel}</Text>
-                        <Text style={[styles.td, col.other, styles.right]}>{inr(0)}</Text>
-                        <Text style={[styles.td, col.amt, styles.right]}>{inr(line.amount)}</Text>
+                        ))}
                       </View>
-                    );
-                  })
+                      <Text style={[styles.td, col.hsn]}>-</Text>
+                      <Text style={[styles.td, col.gst, styles.right]}>-</Text>
+                      <Text style={[styles.td, col.qty, styles.right]}>{row.qty}</Text>
+                      <Text style={[styles.td, col.rate, styles.right]}>{inr(row.rate)}</Text>
+                      <Text style={[styles.td, col.per]}>{row.unit}</Text>
+                      <Text style={[styles.td, col.other, styles.right]}>{inr(0)}</Text>
+                      <Text style={[styles.td, col.amt, styles.right]}>{inr(row.amount)}</Text>
+                    </View>
+                  ))
                 : (
                   <View style={styles.tableRow}>
                     <Text style={[styles.td, col.sl]}>1</Text>
@@ -344,8 +489,66 @@ export function InvoicePDF({
                   </View>
                 )}
 
+              {flight
+                ? (() => {
+                    const ancillaryRows: {
+                      key: string;
+                      title: string;
+                      amount: number;
+                      unit: string;
+                    }[] = [];
+                    passengers.forEach((pax, paxIdx) => {
+                      const name =
+                        showPassengerName && passengerDisplayName(pax)
+                          ? passengerDisplayName(pax)
+                          : `Passenger ${paxIdx + 1}`;
+                      if (passengerHasSeat(pax) && Number(pax.seatCharge || 0) > 0) {
+                        ancillaryRows.push({
+                          key: `seat-charge-${paxIdx}`,
+                          title: `Seat Charges - ${name}${pax.seat?.trim() ? ` (${pax.seat.trim()})` : ""}`,
+                          amount: Number(pax.seatCharge),
+                          unit: "Seat",
+                        });
+                      }
+                      if (passengerHasPaidMeal(pax) && Number(pax.mealCharge || 0) > 0) {
+                        ancillaryRows.push({
+                          key: `meal-charge-${paxIdx}`,
+                          title: `Meal Charges - ${name} (${pax.meal === "veg" ? "Veg" : "Non-Veg"})`,
+                          amount: Number(pax.mealCharge),
+                          unit: "Meal",
+                        });
+                      }
+                    });
+                    return ancillaryRows.map((row, i) => (
+                      <View style={styles.tableRow} key={row.key}>
+                        <Text style={[styles.td, col.sl]}>{invoiceFareRows.length + i + 1}</Text>
+                        <View style={[styles.td, col.desc]}>
+                          <Text style={styles.descTitle}>{row.title}</Text>
+                        </View>
+                        <Text style={[styles.td, col.hsn]}>-</Text>
+                        <Text style={[styles.td, col.gst, styles.right]}>-</Text>
+                        <Text style={[styles.td, col.qty, styles.right]}>1</Text>
+                        <Text style={[styles.td, col.rate, styles.right]}>{inr(row.amount)}</Text>
+                        <Text style={[styles.td, col.per]}>{row.unit}</Text>
+                        <Text style={[styles.td, col.other, styles.right]}>{inr(0)}</Text>
+                        <Text style={[styles.td, col.amt, styles.right]}>{inr(row.amount)}</Text>
+                      </View>
+                    ));
+                  })()
+                : null}
+
               <View style={styles.tableRow}>
-                <Text style={[styles.td, col.sl]}>{(flight ? fareLines.length : 1) + 1}</Text>
+                <Text style={[styles.td, col.sl]}>
+                  {(flight
+                    ? invoiceFareRows.length +
+                      passengers.reduce((count, p) => {
+                        let n = 0;
+                        if (passengerHasSeat(p) && Number(p.seatCharge || 0) > 0) n += 1;
+                        if (passengerHasPaidMeal(p) && Number(p.mealCharge || 0) > 0) n += 1;
+                        return count + n;
+                      }, 0)
+                    : 1) + 1}
+                </Text>
                 <View style={[styles.td, col.desc]}>
                   <Text style={styles.descTitle}>
                     {isHotelInvoice ? "Booking / Service Fee (Hotel)" : "Booking / Service Fee (Domestic)"}

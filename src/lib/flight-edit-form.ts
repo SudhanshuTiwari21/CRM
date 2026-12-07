@@ -5,6 +5,10 @@ import type { FlightPassenger, FlightSegment } from "@/types/booking";
 import { BAGGAGE_PRESETS, CABIN_BAGGAGE_PRESETS } from "@/lib/constants/flight";
 import { buildAddonPlaceholderSegment, fromDbAddonType } from "@/lib/flight-addon";
 import { getReturnLegStartIndex } from "@/lib/flight-layover";
+import {
+  migrateLegacyPassengerSeatsToSegments,
+  syncPassengerSeatsFromSegments,
+} from "@/lib/flight-seats";
 import { normalizeFlightSegments, toDatetimeLocalValue } from "@/lib/flight-datetime";
 import { splitCustomerName } from "@/lib/utils";
 import {
@@ -51,6 +55,9 @@ export const flightEditFormSchema = z.object({
   secondaryPnr: z.string().optional(),
   showEticket: z.boolean(),
   showPassengerName: z.boolean(),
+  showTravelDate: z.boolean(),
+  showJourneyTiming: z.boolean(),
+  combineInvoicePassengers: z.boolean(),
   checkInAssistance: z.boolean(),
   stopCount: z.coerce.number().min(0).max(3).optional(),
   returnStopCount: z.coerce.number().min(0).max(3).optional(),
@@ -60,6 +67,7 @@ export const flightEditFormSchema = z.object({
   buyerGstin: z.string().optional(),
   baseFare: z.coerce.number().min(0),
   serviceCharge: z.coerce.number().min(0),
+  serviceChargeGstMode: z.enum(["EXTRA", "INCLUSIVE"]),
   discountAmount: z.coerce.number().min(0).optional(),
   invoiceNarration: z.string().optional(),
   msmeNumber: z.string().optional(),
@@ -97,6 +105,10 @@ function mapPassengerForForm(p: FlightPassenger) {
   return {
     ...p,
     baseFare: p.baseFare != null ? Number(p.baseFare) : undefined,
+    outboundBaseFare: p.outboundBaseFare != null ? Number(p.outboundBaseFare) : undefined,
+    returnBaseFare: p.returnBaseFare != null ? Number(p.returnBaseFare) : undefined,
+    seatCharge: p.seatCharge != null ? Number(p.seatCharge) : undefined,
+    mealCharge: p.mealCharge != null ? Number(p.mealCharge) : undefined,
     baggagePreset: inferPreset(p.checkInBaggage, BAGGAGE_PRESETS),
     cabinBaggagePreset: inferPreset(p.handBaggage, CABIN_BAGGAGE_PRESETS),
   };
@@ -114,6 +126,7 @@ function mapSegmentForForm(seg: FlightSegment, airline: string) {
     departureAt: toDatetimeLocalValue(seg.departureAt),
     arrivalAt: toDatetimeLocalValue(seg.arrivalAt),
     layoverType: seg.layoverType || ("connection" as const),
+    seats: seg.seats || [],
   };
 }
 
@@ -122,8 +135,9 @@ export function buildFlightEditFormValues(
   customerContact: BookingCustomerContact,
   booking: { pnr?: string | null; internalNotes?: string | null; totalAmount: unknown }
 ): FlightEditFormValues {
-  const segments = (flight.segments as unknown as FlightSegment[]) || [];
+  const rawSegments = (flight.segments as unknown as FlightSegment[]) || [];
   const passengers = (flight.passengers as unknown as FlightPassenger[]) || [];
+  const segments = migrateLegacyPassengerSeatsToSegments(passengers, rawSegments);
   const airline = flight.airline || "IndiGo";
 
   return {
@@ -148,6 +162,9 @@ export function buildFlightEditFormValues(
     secondaryPnr: flight.secondaryPnr || "",
     showEticket: flight.showEticket,
     showPassengerName: flight.showPassengerName,
+    showTravelDate: Boolean(flight.showTravelDate),
+    showJourneyTiming: Boolean(flight.showJourneyTiming),
+    combineInvoicePassengers: Boolean(flight.combineInvoicePassengers),
     checkInAssistance: flight.checkInAssistance,
     stopCount:
       flight.tripType === "ROUND_TRIP"
@@ -186,6 +203,7 @@ export function buildFlightEditFormValues(
     buyerGstin: flight.buyerGstin || "",
     baseFare: Number(flight.baseFare || 0),
     serviceCharge: Number(flight.serviceCharge || 0),
+    serviceChargeGstMode: flight.serviceChargeGstMode === "INCLUSIVE" ? "INCLUSIVE" : "EXTRA",
     discountAmount: Number(flight.discountAmount || 0),
     invoiceNarration: flight.invoiceNarration || "",
     msmeNumber: flight.msmeNumber || "",
@@ -199,8 +217,14 @@ export function buildFlightEditFormValues(
 export function normalizeFlightEditPayload(data: FlightEditFormValues) {
   const airline = data.airline.trim();
   const isAddon = data.tripType === "ADDON_SERVICES";
+  const formSeats = data.segments?.[0]?.seats;
   const segments = isAddon
-    ? [buildAddonPlaceholderSegment(airline, data.addonFlightNumber, data.addonTravelDate)]
+    ? [
+        {
+          ...buildAddonPlaceholderSegment(airline, data.addonFlightNumber, data.addonTravelDate),
+          seats: formSeats,
+        },
+      ]
     : normalizeFlightSegments(
         data.segments.map((s) => ({
           ...s,
@@ -213,14 +237,20 @@ export function normalizeFlightEditPayload(data: FlightEditFormValues) {
         }))
       );
 
-  const passengers = data.passengers.map(({ baggagePreset, cabinBaggagePreset, ...p }) => {
-    void baggagePreset;
-    void cabinBaggagePreset;
-    return p;
-  });
+  const passengers = syncPassengerSeatsFromSegments(
+    data.passengers.map(({ baggagePreset, cabinBaggagePreset, ...p }) => {
+      void baggagePreset;
+      void cabinBaggagePreset;
+      return p;
+    }),
+    segments
+  );
 
   return {
-    pnr: data.pnr?.trim() || undefined,
+    pnr:
+      data.pnr?.trim().toUpperCase() ||
+      data.segments?.[0]?.pnr?.trim().toUpperCase() ||
+      undefined,
     internalNotes: data.internalNotes,
     totalAmount: data.totalAmount,
     customer: {
@@ -251,6 +281,9 @@ export function normalizeFlightEditPayload(data: FlightEditFormValues) {
         : data.segments?.[1]?.pnr?.trim() || data.secondaryPnr?.trim() || undefined,
     showEticket: isAddon ? false : data.showEticket,
     showPassengerName: data.showPassengerName,
+    showTravelDate: data.showTravelDate,
+    showJourneyTiming: data.showJourneyTiming,
+    combineInvoicePassengers: data.combineInvoicePassengers,
     checkInAssistance: isAddon ? false : data.checkInAssistance,
     segments,
     passengers,
@@ -258,6 +291,7 @@ export function normalizeFlightEditPayload(data: FlightEditFormValues) {
     buyerGstin: data.buyerGstin?.trim() || undefined,
     baseFare: data.baseFare,
     serviceCharge: data.serviceCharge,
+    serviceChargeGstMode: data.serviceChargeGstMode === "INCLUSIVE" ? "INCLUSIVE" : "EXTRA",
     discountAmount: data.discountAmount ?? 0,
     invoiceNarration: data.invoiceNarration?.trim() || undefined,
     msmeNumber: data.msmeNumber?.trim() || undefined,

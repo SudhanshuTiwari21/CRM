@@ -264,7 +264,8 @@ export default async function BookingDetailPage({ params }: { params: Promise<{ 
                       booking.flightBooking.addonType,
                       booking.flightBooking.addonCustomLabel,
                       booking.flightBooking.addonCustomValue,
-                      flightPassengers
+                      flightPassengers,
+                      booking.flightBooking.segments as unknown as FlightSegment[]
                     ).map((line) => (
                       <p key={line}>{line}</p>
                     ))}
@@ -290,6 +291,21 @@ export default async function BookingDetailPage({ params }: { params: Promise<{ 
                           {seg.departureTerminal && seg.terminal && " • "}
                           {seg.terminal && `Arr: ${seg.terminal}`}
                         </p>
+                      )}
+                      {(seg.seats || []).length > 0 && (
+                        <div className="mt-2 space-y-1 text-xs text-muted-foreground">
+                          {(seg.seats || []).map((assignment) => {
+                            const pax = flightPassengers[assignment.passengerIndex];
+                            const name = pax
+                              ? `${pax.title} ${pax.firstName} ${pax.lastName || ""}`.trim()
+                              : `Passenger ${assignment.passengerIndex + 1}`;
+                            return (
+                              <p key={`${i}-${assignment.passengerIndex}`}>
+                                Seat {assignment.seat} · {name}
+                              </p>
+                            );
+                          })}
+                        </div>
                       )}
                     </div>
                     {i < arr.length - 1 && (

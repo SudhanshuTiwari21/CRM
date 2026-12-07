@@ -17,9 +17,16 @@ import {
 import {
   getFarePassengers,
   passengerFareLabel,
+  passengerHasPaidMeal,
+  passengerHasSeat,
+  sumPassengerAncillaryCharges,
   sumPassengerBaseFares,
+  sumPassengerMealCharges,
+  sumPassengerSeatCharges,
 } from "@/lib/flight-fare-breakup";
 import { FormSettingToggle } from "@/components/booking/edit-form-section";
+import { getReturnLegStartIndex } from "@/lib/flight-layover";
+import { shouldSplitRoundTripFareSections } from "@/lib/invoice-round-trip";
 
 interface FlightInvoiceFieldsProps {
   form: UseFormReturn<WizardForm>;
@@ -65,9 +72,52 @@ export function FlightInvoiceFields({ form }: FlightInvoiceFieldsProps) {
   const customerGstin = form.watch("customer.gstin") as string | undefined;
   const baseFare = Number(form.watch("baseFare") || 0);
   const serviceCharge = Number(form.watch("serviceCharge") || 0);
+  const serviceChargeGstMode =
+    form.watch("serviceChargeGstMode") === "INCLUSIVE" ? "INCLUSIVE" : "EXTRA";
   const discountAmount = Number(form.watch("discountAmount") || 0);
   const passengers = form.watch("passengers") || [];
+  const segments = form.watch("segments") || [];
+  const tripType = form.watch("tripType");
+  const addonType = form.watch("addonType");
+  const isSeatAddon = tripType === "ADDON_SERVICES" && addonType === "seat";
+  const isFoodAddon = tripType === "ADDON_SERVICES" && addonType === "food";
+  const isAddonFareMode = isSeatAddon || isFoodAddon;
+  const returnStart = getReturnLegStartIndex(segments);
+  const outboundPnr = (form.watch("pnr") || segments[0]?.pnr || "").trim();
+  const returnPnr = (segments[returnStart]?.pnr || form.watch("secondaryPnr") || "").trim();
+  const splitRoundTripFares = shouldSplitRoundTripFareSections({
+    tripType,
+    outboundPnr,
+    returnPnr,
+  });
   const farePassengers = getFarePassengers(passengers);
+  const seatPassengers = passengers.filter(passengerHasSeat);
+  const mealPassengers = passengers.filter(passengerHasPaidMeal);
+  const seatChargesTotal = sumPassengerSeatCharges(passengers);
+  const mealChargesTotal = sumPassengerMealCharges(passengers);
+  const ancillaryTotal = sumPassengerAncillaryCharges(passengers);
+  // Seat/food add-on amounts live in seatCharge/mealCharge and are synced into baseFare.
+  const taxableFareBase = isAddonFareMode ? baseFare : baseFare + ancillaryTotal;
+
+  function syncAddonBaseFare(nextPassengers = form.getValues("passengers") || []) {
+    if (isSeatAddon) {
+      const total = sumPassengerSeatCharges(nextPassengers);
+      form.setValue("baseFare", total, { shouldDirty: true });
+      nextPassengers.forEach((p, i) => {
+        const amount = passengerHasSeat(p) ? Number(p.seatCharge || 0) : 0;
+        form.setValue(`passengers.${i}.baseFare`, amount || undefined, { shouldDirty: true });
+      });
+      return;
+    }
+    if (isFoodAddon) {
+      const total = sumPassengerMealCharges(nextPassengers);
+      form.setValue("baseFare", total, { shouldDirty: true });
+      nextPassengers.forEach((p, i) => {
+        const amount = passengerHasPaidMeal(p) ? Number(p.mealCharge || 0) : 0;
+        form.setValue(`passengers.${i}.baseFare`, amount || undefined, { shouldDirty: true });
+      });
+    }
+  }
 
   function setPassengerBaseFare(passengerIndex: number, raw: string) {
     const value = raw === "" ? undefined : Number(raw);
@@ -75,6 +125,43 @@ export function FlightInvoiceFields({ form }: FlightInvoiceFieldsProps) {
     const updated = form.getValues("passengers") || [];
     form.setValue("baseFare", sumPassengerBaseFares(updated), { shouldDirty: true });
   }
+
+  function setPassengerLegFare(
+    passengerIndex: number,
+    leg: "outboundBaseFare" | "returnBaseFare",
+    raw: string
+  ) {
+    const value = raw === "" ? undefined : Number(raw);
+    form.setValue(`passengers.${passengerIndex}.${leg}`, value, { shouldDirty: true });
+    const pax = form.getValues(`passengers.${passengerIndex}`);
+    const outbound = Number(pax?.outboundBaseFare || 0);
+    const returning = Number(pax?.returnBaseFare || 0);
+    const total = Math.round((outbound + returning) * 100) / 100;
+    form.setValue(`passengers.${passengerIndex}.baseFare`, total || undefined, { shouldDirty: true });
+    const updated = form.getValues("passengers") || [];
+    form.setValue("baseFare", sumPassengerBaseFares(updated), { shouldDirty: true });
+  }
+
+  function setPassengerSeatCharge(passengerIndex: number, raw: string) {
+    const value = raw === "" ? undefined : Number(raw);
+    form.setValue(`passengers.${passengerIndex}.seatCharge`, value, { shouldDirty: true });
+    if (isSeatAddon) {
+      syncAddonBaseFare(form.getValues("passengers") || []);
+    }
+  }
+
+  function setPassengerMealCharge(passengerIndex: number, raw: string) {
+    const value = raw === "" ? undefined : Number(raw);
+    form.setValue(`passengers.${passengerIndex}.mealCharge`, value, { shouldDirty: true });
+    if (isFoodAddon) {
+      syncAddonBaseFare(form.getValues("passengers") || []);
+    }
+  }
+
+  useEffect(() => {
+    if (isAddonFareMode) syncAddonBaseFare();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isAddonFareMode, isSeatAddon, isFoodAddon, seatPassengers.length, mealPassengers.length]);
 
   function distributeBaseFareEvenly() {
     if (farePassengers.length === 0 || baseFare <= 0) return;
@@ -102,17 +189,26 @@ export function FlightInvoiceFields({ form }: FlightInvoiceFieldsProps) {
     () =>
       calculateFlightGst({
         serviceCharge,
+        serviceChargeGstMode,
         agencyStateCode,
         buyerGstin: buyerGstin || customerGstin,
         buyerState: form.watch("customer.state") as string | undefined,
         invoiceTaxType: invoiceTaxType || "NON_ITC",
       }),
-    [serviceCharge, agencyStateCode, buyerGstin, customerGstin, invoiceTaxType, form]
+    [
+      serviceCharge,
+      serviceChargeGstMode,
+      agencyStateCode,
+      buyerGstin,
+      customerGstin,
+      invoiceTaxType,
+      form,
+    ]
   );
 
   const invoiceSubtotal = useMemo(
-    () => calculateFlightInvoiceTotal(baseFare, serviceCharge, tax, discountAmount),
-    [baseFare, serviceCharge, tax, discountAmount]
+    () => calculateFlightInvoiceTotal(taxableFareBase, serviceCharge, tax, discountAmount),
+    [taxableFareBase, serviceCharge, tax, discountAmount]
   );
 
   useEffect(() => {
@@ -141,6 +237,7 @@ export function FlightInvoiceFields({ form }: FlightInvoiceFieldsProps) {
 
       {hasAgencyGst ? (
         <div className="space-y-4">
+          {!isAddonFareMode && (
           <div className="space-y-3 rounded-lg border p-4">
             <div className="flex items-center justify-between gap-2">
               <Label className="text-base">Base Fare - Passenger wise (INR)</Label>
@@ -151,13 +248,53 @@ export function FlightInvoiceFields({ form }: FlightInvoiceFieldsProps) {
               )}
             </div>
             <p className="text-xs text-muted-foreground">
-              Fare reimbursement per adult/child/infant — shown as separate lines on the tax invoice.
+              {splitRoundTripFares
+                ? `Different PNRs detected (${outboundPnr} / ${returnPnr}) — invoice will show separate Outbound and Return fare reimbursement sections.`
+                : "Fare reimbursement per adult/child/infant — shown as separate lines on the tax invoice."}
             </p>
             {farePassengers.map((p) => {
               const passengerIndex = passengers.indexOf(p);
               const type = (p.paxType || "adult") as "adult" | "child" | "infant";
               typeCounters[type] += 1;
               const label = passengerFareLabel(p, typeCounters[type]);
+              if (splitRoundTripFares) {
+                return (
+                  <div key={`fare-${passengerIndex}`} className="space-y-2 rounded-md border p-3">
+                    <Label>{label}</Label>
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <div className="space-y-1">
+                        <Label className="text-xs">Outbound fare (PNR {outboundPnr})</Label>
+                        <Input
+                          type="number"
+                          min={0}
+                          step="0.01"
+                          placeholder="0.00"
+                          value={p.outboundBaseFare ?? ""}
+                          onChange={(e) =>
+                            setPassengerLegFare(passengerIndex, "outboundBaseFare", e.target.value)
+                          }
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <Label className="text-xs">Return fare (PNR {returnPnr})</Label>
+                        <Input
+                          type="number"
+                          min={0}
+                          step="0.01"
+                          placeholder="0.00"
+                          value={p.returnBaseFare ?? ""}
+                          onChange={(e) =>
+                            setPassengerLegFare(passengerIndex, "returnBaseFare", e.target.value)
+                          }
+                        />
+                      </div>
+                    </div>
+                    <p className="text-xs text-muted-foreground">
+                      Passenger total: {formatInr(Number(p.baseFare || 0))}
+                    </p>
+                  </div>
+                );
+              }
               return (
                 <div key={`fare-${passengerIndex}`} className="space-y-2">
                   <Label>{label}</Label>
@@ -178,10 +315,132 @@ export function FlightInvoiceFields({ form }: FlightInvoiceFieldsProps) {
             </div>
             <input type="hidden" {...form.register("baseFare")} />
           </div>
-          <div className="space-y-2">
-            <Label>Service Charge / Other Charges (INR) *</Label>
-            <Input {...form.register("serviceCharge")} type="number" min={0} step="0.01" placeholder="438.98" />
-            <p className="text-xs text-muted-foreground">Taxable @ 18% (HSN 998551)</p>
+          )}
+
+          {(isSeatAddon || seatPassengers.length > 0) && (
+            <div className="space-y-3 rounded-lg border border-violet-200 bg-violet-50/40 p-4 dark:border-violet-900 dark:bg-violet-950/20">
+              <Label className="text-base">
+                {isSeatAddon ? "Seat Add-on Charges (INR)" : "Seat Charges (INR)"}
+              </Label>
+              <p className="text-xs text-muted-foreground">
+                {isSeatAddon
+                  ? "Enter the airline seat fee per passenger. This becomes the invoice fare for this add-on booking."
+                  : "Shown because seat selection was entered for one or more passengers."}
+              </p>
+              {(isSeatAddon ? farePassengers : seatPassengers).map((p) => {
+                const passengerIndex = passengers.indexOf(p);
+                const label = passengerFareLabel(p, 1);
+                return (
+                  <div key={`seat-charge-${passengerIndex}`} className="space-y-2">
+                    <Label>
+                      {label}
+                      {p.seat?.trim() ? ` · ${p.seat.trim()}` : ""}
+                    </Label>
+                    <Input
+                      type="number"
+                      min={0}
+                      step="0.01"
+                      placeholder="0.00"
+                      value={p.seatCharge ?? ""}
+                      onChange={(e) => setPassengerSeatCharge(passengerIndex, e.target.value)}
+                    />
+                  </div>
+                );
+              })}
+              <div className="flex items-center justify-between border-t pt-3 text-sm font-medium">
+                <span>Total Seat Charges</span>
+                <span>{formatInr(seatChargesTotal)}</span>
+              </div>
+            </div>
+          )}
+
+          {isAddonFareMode && <input type="hidden" {...form.register("baseFare")} />}
+
+          {(isFoodAddon || mealPassengers.length > 0) && (
+            <div className="space-y-3 rounded-lg border border-amber-200 bg-amber-50/40 p-4 dark:border-amber-900 dark:bg-amber-950/20">
+              <Label className="text-base">
+                {isFoodAddon ? "Meal Add-on Charges (INR)" : "Meal Charges (INR)"}
+              </Label>
+              <p className="text-xs text-muted-foreground">
+                {isFoodAddon
+                  ? "Enter the meal fee per passenger. This becomes the invoice fare for this add-on booking."
+                  : "Shown because a meal preference (Veg / Non-Veg) was selected."}
+              </p>
+              {(isFoodAddon ? farePassengers : mealPassengers).map((p) => {
+                const passengerIndex = passengers.indexOf(p);
+                const label = passengerFareLabel(p, 1);
+                const mealLabel =
+                  p.meal === "veg" ? "Veg" : p.meal === "nonveg" ? "Non-Veg" : "Meal";
+                return (
+                  <div key={`meal-charge-${passengerIndex}`} className="space-y-2">
+                    <Label>
+                      {label} · {mealLabel}
+                    </Label>
+                    <Input
+                      type="number"
+                      min={0}
+                      step="0.01"
+                      placeholder="0.00"
+                      value={p.mealCharge ?? ""}
+                      onChange={(e) => setPassengerMealCharge(passengerIndex, e.target.value)}
+                    />
+                  </div>
+                );
+              })}
+              <div className="flex items-center justify-between border-t pt-3 text-sm font-medium">
+                <span>Total Meal Charges</span>
+                <span>{formatInr(mealChargesTotal)}</span>
+              </div>
+            </div>
+          )}
+
+          <div className="space-y-3 rounded-lg border p-4">
+            <div className="space-y-2">
+              <Label>Service Charge / Other Charges (INR) *</Label>
+              <Input
+                {...form.register("serviceCharge")}
+                type="number"
+                min={0}
+                step="0.01"
+                placeholder="438.98"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label className="text-xs">GST on service charge</Label>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  className={`rounded-md border px-3 py-1.5 text-xs font-medium ${
+                    serviceChargeGstMode === "EXTRA"
+                      ? "border-primary bg-primary text-primary-foreground"
+                      : "bg-background text-muted-foreground"
+                  }`}
+                  onClick={() =>
+                    form.setValue("serviceChargeGstMode", "EXTRA", { shouldDirty: true })
+                  }
+                >
+                  GST Extra
+                </button>
+                <button
+                  type="button"
+                  className={`rounded-md border px-3 py-1.5 text-xs font-medium ${
+                    serviceChargeGstMode === "INCLUSIVE"
+                      ? "border-primary bg-primary text-primary-foreground"
+                      : "bg-background text-muted-foreground"
+                  }`}
+                  onClick={() =>
+                    form.setValue("serviceChargeGstMode", "INCLUSIVE", { shouldDirty: true })
+                  }
+                >
+                  GST Inclusive
+                </button>
+              </div>
+            </div>
+            <p className="text-xs text-muted-foreground">
+              {serviceChargeGstMode === "INCLUSIVE"
+                ? `Inclusive of GST @ 18% (HSN 998551) · Taxable value ${formatInr(tax.taxableValue)}`
+                : "Taxable @ 18% (HSN 998551) — GST Extra"}
+            </p>
           </div>
         </div>
       ) : (
@@ -250,12 +509,38 @@ export function FlightInvoiceFields({ form }: FlightInvoiceFieldsProps) {
         </p>
       </div>
 
-      <FormSettingToggle
-        label="Show passenger name on invoice"
-        description="Hide passenger name for privacy on B2B invoices"
-        checked={form.watch("showPassengerName") !== false}
-        onCheckedChange={(v) => form.setValue("showPassengerName", v)}
-      />
+      <div className="space-y-3 rounded-lg border p-4">
+        <div>
+          <p className="text-sm font-medium">Invoice display options</p>
+          <p className="mt-0.5 text-xs text-muted-foreground">
+            Tick only what should appear on the tax invoice.
+          </p>
+        </div>
+        <FormSettingToggle
+          label="Combine passengers on invoice"
+          description="One fare line for the booking instead of separate lines per passenger"
+          checked={Boolean(form.watch("combineInvoicePassengers"))}
+          onCheckedChange={(v) => form.setValue("combineInvoicePassengers", v)}
+        />
+        <FormSettingToggle
+          label="Show passenger name"
+          description="Show passenger name(s) in the fare description"
+          checked={Boolean(form.watch("showPassengerName"))}
+          onCheckedChange={(v) => form.setValue("showPassengerName", v)}
+        />
+        <FormSettingToggle
+          label="Show travel date"
+          description="Show departure date on journey details"
+          checked={Boolean(form.watch("showTravelDate"))}
+          onCheckedChange={(v) => form.setValue("showTravelDate", v)}
+        />
+        <FormSettingToggle
+          label="Show journey timing"
+          description="Show departure time on journey details"
+          checked={Boolean(form.watch("showJourneyTiming"))}
+          onCheckedChange={(v) => form.setValue("showJourneyTiming", v)}
+        />
+      </div>
 
       <input type="hidden" {...form.register("totalAmount")} />
       <input type="hidden" {...form.register("paymentGatewayCharge")} />

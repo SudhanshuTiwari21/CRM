@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   useReactTable,
   getCoreRowModel,
@@ -21,8 +21,9 @@ import type { BookingStatus, BookingChannel, ProductType } from "@prisma/client"
 import type { FlightPassenger } from "@/types/booking";
 import { freqFlyerStatusLabel } from "@/lib/frequent-flyer";
 import { specialAssistanceStatusLabel } from "@/lib/special-assistance";
-import { ChevronLeft, ChevronRight, Search } from "lucide-react";
+import { ChevronLeft, ChevronRight, FileStack, Search } from "lucide-react";
 import { parseApiResponse } from "@/lib/parse-api-response";
+import { toast } from "sonner";
 
 interface BookingRow {
   id: string;
@@ -33,7 +34,7 @@ interface BookingRow {
   productType: ProductType;
   totalAmount: string | number;
   createdAt: string;
-  customer: { name: string; phone: string };
+  customer: { id?: string; name: string; phone: string };
   assignedAgent?: { name: string } | null;
   flightBooking?: {
     freqFlyerUpdatedToAirline: boolean;
@@ -44,88 +45,14 @@ interface BookingRow {
 
 const columnHelper = createColumnHelper<BookingRow>();
 
-const columns = [
-  columnHelper.accessor("publicRef", {
-    header: "Booking ID",
-    cell: (info) => (
-      <Link href={`/bookings/${info.row.original.id}`} className="font-medium text-primary hover:underline">
-        {info.getValue()}
-      </Link>
-    ),
-  }),
-  columnHelper.accessor("customer.name", { header: "Customer" }),
-  columnHelper.accessor("productType", {
-    header: "Product",
-    cell: (info) => <Badge variant="outline">{PRODUCT_LABELS[info.getValue()]}</Badge>,
-  }),
-  columnHelper.accessor("channel", {
-    header: "Channel",
-    cell: (info) => <span className="text-sm text-muted-foreground">{CHANNEL_LABELS[info.getValue()]}</span>,
-  }),
-  columnHelper.accessor("pnr", {
-    header: "PNR",
-    cell: (info) => info.getValue() || <span className="text-muted-foreground">-</span>,
-  }),
-  columnHelper.accessor("status", {
-    header: "Status",
-    cell: (info) => <StatusBadge status={info.getValue()} />,
-  }),
-  columnHelper.display({
-    id: "freqFlyerUpdated",
-    header: "FF Updated to Airline",
-    cell: ({ row }) => {
-      const fb = row.original.flightBooking;
-      if (!fb || row.original.productType !== "FLIGHT") {
-        return <span className="text-muted-foreground">-</span>;
-      }
-      const passengers = (fb.passengers as FlightPassenger[]) || [];
-      const status = freqFlyerStatusLabel("FLIGHT", passengers, fb.freqFlyerUpdatedToAirline);
-      if (status === "na") return <span className="text-muted-foreground">-</span>;
-      return (
-        <Badge variant={status === "yes" ? "success" : "warning"} className="font-normal">
-          {status === "yes" ? "Yes" : "No"}
-        </Badge>
-      );
-    },
-  }),
-  columnHelper.display({
-    id: "specialAssistanceUpdated",
-    header: "Assistance Updated",
-    cell: ({ row }) => {
-      const fb = row.original.flightBooking;
-      if (!fb || row.original.productType !== "FLIGHT") {
-        return <span className="text-muted-foreground">-</span>;
-      }
-      const passengers = (fb.passengers as FlightPassenger[]) || [];
-      const status = specialAssistanceStatusLabel(
-        "FLIGHT",
-        passengers,
-        fb.specialAssistanceUpdatedToAirline
-      );
-      if (status === "na") return <span className="text-muted-foreground">-</span>;
-      return (
-        <Badge variant={status === "yes" ? "success" : "warning"} className="font-normal">
-          {status === "yes" ? "Yes" : "No"}
-        </Badge>
-      );
-    },
-  }),
-  columnHelper.accessor("totalAmount", {
-    header: "Amount",
-    cell: (info) => formatCurrency(info.getValue()),
-  }),
-  columnHelper.accessor("createdAt", {
-    header: "Created",
-    cell: (info) => <span className="text-sm text-muted-foreground">{formatDateTime(info.getValue())}</span>,
-  }),
-];
-
 export function BookingsTable() {
   const searchParams = useSearchParams();
   const [data, setData] = useState<BookingRow[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
+  const [combining, setCombining] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [search, setSearch] = useState(searchParams.get("search") || "");
   const [status, setStatus] = useState(searchParams.get("status") || "all");
   const [channel, setChannel] = useState(searchParams.get("channel") || "all");
@@ -154,6 +81,160 @@ export function BookingsTable() {
   useEffect(() => {
     fetchBookings();
   }, [fetchBookings]);
+
+  const selectedRows = useMemo(
+    () => data.filter((row) => selectedIds.includes(row.id)),
+    [data, selectedIds]
+  );
+
+  const pageSelectedCount = data.filter((row) => selectedIds.includes(row.id)).length;
+  const allPageSelected = data.length > 0 && pageSelectedCount === data.length;
+
+  function toggleRow(id: string) {
+    setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  }
+
+  function togglePage() {
+    if (allPageSelected) {
+      const pageIds = new Set(data.map((r) => r.id));
+      setSelectedIds((prev) => prev.filter((id) => !pageIds.has(id)));
+      return;
+    }
+    setSelectedIds((prev) => [...new Set([...prev, ...data.map((r) => r.id)])]);
+  }
+
+  async function combineInvoices() {
+    if (selectedIds.length < 2) {
+      toast.error("Select at least 2 bookings");
+      return;
+    }
+    const customerKeys = new Set(
+      selectedRows.map((r) => r.customer.id || r.customer.phone || r.customer.name)
+    );
+    if (selectedRows.length === selectedIds.length && customerKeys.size > 1) {
+      toast.error("Combined invoice requires the same customer on all selected bookings");
+      return;
+    }
+
+    setCombining(true);
+    try {
+      const res = await fetch("/api/crm/invoices/combine", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ bookingIds: selectedIds }),
+      });
+      const { ok, data: json, error } = await parseApiResponse(res);
+      if (!ok) throw new Error(error || "Failed to combine invoices");
+
+      toast.success(`Combined invoice created for ${(json.publicRefs as string[])?.join(", ")}`);
+      if (json.downloadUrl) {
+        window.open(String(json.downloadUrl), "_blank", "noopener,noreferrer");
+      }
+      setSelectedIds([]);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Failed to combine invoices");
+    } finally {
+      setCombining(false);
+    }
+  }
+
+  const columns = useMemo(
+    () => [
+      columnHelper.display({
+        id: "select",
+        header: () => (
+          <input
+            type="checkbox"
+            aria-label="Select all on page"
+            checked={allPageSelected}
+            onChange={togglePage}
+          />
+        ),
+        cell: ({ row }) => (
+          <input
+            type="checkbox"
+            aria-label={`Select ${row.original.publicRef}`}
+            checked={selectedIds.includes(row.original.id)}
+            onChange={() => toggleRow(row.original.id)}
+          />
+        ),
+      }),
+      columnHelper.accessor("publicRef", {
+        header: "Booking ID",
+        cell: (info) => (
+          <Link href={`/bookings/${info.row.original.id}`} className="font-medium text-primary hover:underline">
+            {info.getValue()}
+          </Link>
+        ),
+      }),
+      columnHelper.accessor("customer.name", { header: "Customer" }),
+      columnHelper.accessor("productType", {
+        header: "Product",
+        cell: (info) => <Badge variant="outline">{PRODUCT_LABELS[info.getValue()]}</Badge>,
+      }),
+      columnHelper.accessor("channel", {
+        header: "Channel",
+        cell: (info) => <span className="text-sm text-muted-foreground">{CHANNEL_LABELS[info.getValue()]}</span>,
+      }),
+      columnHelper.accessor("pnr", {
+        header: "PNR",
+        cell: (info) => info.getValue() || <span className="text-muted-foreground">-</span>,
+      }),
+      columnHelper.accessor("status", {
+        header: "Status",
+        cell: (info) => <StatusBadge status={info.getValue()} />,
+      }),
+      columnHelper.display({
+        id: "freqFlyerUpdated",
+        header: "FF Updated to Airline",
+        cell: ({ row }) => {
+          const fb = row.original.flightBooking;
+          if (!fb || row.original.productType !== "FLIGHT") {
+            return <span className="text-muted-foreground">-</span>;
+          }
+          const passengers = (fb.passengers as FlightPassenger[]) || [];
+          const status = freqFlyerStatusLabel("FLIGHT", passengers, fb.freqFlyerUpdatedToAirline);
+          if (status === "na") return <span className="text-muted-foreground">-</span>;
+          return (
+            <Badge variant={status === "yes" ? "success" : "warning"} className="font-normal">
+              {status === "yes" ? "Yes" : "No"}
+            </Badge>
+          );
+        },
+      }),
+      columnHelper.display({
+        id: "specialAssistanceUpdated",
+        header: "Assistance Updated",
+        cell: ({ row }) => {
+          const fb = row.original.flightBooking;
+          if (!fb || row.original.productType !== "FLIGHT") {
+            return <span className="text-muted-foreground">-</span>;
+          }
+          const passengers = (fb.passengers as FlightPassenger[]) || [];
+          const status = specialAssistanceStatusLabel(
+            "FLIGHT",
+            passengers,
+            fb.specialAssistanceUpdatedToAirline
+          );
+          if (status === "na") return <span className="text-muted-foreground">-</span>;
+          return (
+            <Badge variant={status === "yes" ? "success" : "warning"} className="font-normal">
+              {status === "yes" ? "Yes" : "No"}
+            </Badge>
+          );
+        },
+      }),
+      columnHelper.accessor("totalAmount", {
+        header: "Amount",
+        cell: (info) => formatCurrency(info.getValue()),
+      }),
+      columnHelper.accessor("createdAt", {
+        header: "Created",
+        cell: (info) => <span className="text-sm text-muted-foreground">{formatDateTime(info.getValue())}</span>,
+      }),
+    ],
+    [allPageSelected, selectedIds]
+  );
 
   const table = useReactTable({
     data,
@@ -207,6 +288,31 @@ export function BookingsTable() {
         </Select>
       </div>
 
+      {selectedIds.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-sky-200 bg-sky-50 px-4 py-3 dark:border-sky-900 dark:bg-sky-950/30">
+          <p className="text-sm text-sky-950 dark:text-sky-100">
+            {selectedIds.length} booking{selectedIds.length === 1 ? "" : "s"} selected for combined invoice
+            {selectedRows.length > 0
+              ? ` · ${[...new Set(selectedRows.map((r) => r.customer.name))].join(", ")}`
+              : ""}
+          </p>
+          <div className="flex gap-2">
+            <Button type="button" variant="outline" size="sm" onClick={() => setSelectedIds([])}>
+              Clear
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              disabled={selectedIds.length < 2 || combining}
+              onClick={combineInvoices}
+            >
+              <FileStack className="mr-1.5 h-4 w-4" />
+              {combining ? "Combining…" : "Combine into one invoice"}
+            </Button>
+          </div>
+        </div>
+      )}
+
       <div className="rounded-lg border">
         <Table>
           <TableHeader>
@@ -235,7 +341,7 @@ export function BookingsTable() {
               </TableRow>
             ) : (
               table.getRowModel().rows.map((row) => (
-                <TableRow key={row.id}>
+                <TableRow key={row.id} data-state={selectedIds.includes(row.original.id) ? "selected" : undefined}>
                   {row.getVisibleCells().map((cell) => (
                     <TableCell key={cell.id}>
                       {flexRender(cell.column.columnDef.cell, cell.getContext())}

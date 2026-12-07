@@ -13,6 +13,8 @@ import {
   layoverLabel,
   paxTypeLabel,
   travelerDisplayName,
+  voucherAncillaryFareRows,
+  voucherPassengerFareRows,
   voucherPaymentBreakdown,
   WINGIE_COLORS,
 } from "@/lib/voucher-format";
@@ -192,7 +194,7 @@ function baggageDetailsHtml(pax: FlightPassenger) {
     </table>`;
 }
 
-function paymentHtml(flight: FlightBooking, totalAmount: number) {
+function paymentHtml(flight: FlightBooking, passengers: FlightPassenger[], totalAmount: number) {
   const baseFare = Number(flight.baseFare || 0);
   const taxes = Number(flight.cgstAmount || 0) + Number(flight.sgstAmount || 0) + Number(flight.igstAmount || 0);
   const discount = Number(flight.discountAmount || 0);
@@ -204,6 +206,18 @@ function paymentHtml(flight: FlightBooking, totalAmount: number) {
     discount,
     total: totalAmount,
   });
+  const fareRows = [
+    ...voucherPassengerFareRows(passengers, baseFare),
+    ...voucherAncillaryFareRows(passengers),
+  ];
+  const fareRowsHtml = fareRows
+    .map(
+      (row) => `<tr>
+              <td style="font-size:9px;color:${C.text};padding-bottom:5px;">${escapeHtml(row.label)}</td>
+              <td align="right" style="font-size:9px;color:${C.text};padding-bottom:5px;">${formatVoucherInr(row.amount)}</td>
+            </tr>`
+    )
+    .join("");
 
   return `
     ${sectionTitle("Payment Information")}
@@ -211,10 +225,15 @@ function paymentHtml(flight: FlightBooking, totalAmount: number) {
       <tr>
         <td style="padding:12px;">
           <table width="100%" cellpadding="0" cellspacing="0">
-            <tr>
-              <td style="font-size:9px;color:${C.text};padding-bottom:5px;">Price</td>
-              <td align="right" style="font-size:9px;color:${C.text};padding-bottom:5px;">${formatVoucherInr(breakdown.price)}</td>
-            </tr>
+            ${fareRowsHtml}
+            ${
+              serviceCharge > 0
+                ? `<tr>
+              <td style="font-size:9px;color:${C.text};padding-bottom:5px;">Booking / Service Fee</td>
+              <td align="right" style="font-size:9px;color:${C.text};padding-bottom:5px;">${formatVoucherInr(serviceCharge)}</td>
+            </tr>`
+                : ""
+            }
             <tr>
               <td style="font-size:9px;color:${C.text};padding-bottom:5px;">Taxes</td>
               <td align="right" style="font-size:9px;color:${C.text};padding-bottom:5px;">${formatVoucherInr(breakdown.taxes)}</td>
@@ -290,7 +309,7 @@ export async function buildWingieConfirmedEmailHtml(params: {
         ${travelerDetailsHtml(pax, pnr, showInternationalDetails)}
         ${flightDetailsHtml(segments, flight.tripType, flight.airline, flight.cabinClass)}
         ${baggageDetailsHtml(pax)}
-        ${paymentHtml(flight, totalAmount)}
+        ${paymentHtml(flight, passengers, totalAmount)}
       `;
     })
     .join(`<div style="height:20px;"></div>`);

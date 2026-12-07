@@ -25,6 +25,33 @@ export function sumPassengerBaseFares(passengers: FlightPassenger[]): number {
   return getFarePassengers(passengers).reduce((sum, p) => sum + Number(p.baseFare || 0), 0);
 }
 
+export function passengerHasSeat(p: FlightPassenger): boolean {
+  // Includes synced multi-leg summaries like "CCU-DEL 12A / DEL-BOM 14C"
+  return Boolean(p.seat?.trim());
+}
+
+export function passengerHasPaidMeal(p: FlightPassenger): boolean {
+  return Boolean(p.meal && p.meal !== "none");
+}
+
+export function sumPassengerSeatCharges(passengers: FlightPassenger[]): number {
+  return passengers.reduce(
+    (sum, p) => sum + (passengerHasSeat(p) ? Number(p.seatCharge || 0) : 0),
+    0
+  );
+}
+
+export function sumPassengerMealCharges(passengers: FlightPassenger[]): number {
+  return passengers.reduce(
+    (sum, p) => sum + (passengerHasPaidMeal(p) ? Number(p.mealCharge || 0) : 0),
+    0
+  );
+}
+
+export function sumPassengerAncillaryCharges(passengers: FlightPassenger[]): number {
+  return sumPassengerSeatCharges(passengers) + sumPassengerMealCharges(passengers);
+}
+
 /** @deprecated Use sumPassengerBaseFares */
 export function sumAdultBaseFares(passengers: FlightPassenger[]): number {
   return sumPassengerBaseFares(passengers);
@@ -58,6 +85,26 @@ export function buildBaseFareLines(
     passenger: p,
     amount: i === farePax.length - 1 ? round2(totalBaseFare - each * (farePax.length - 1)) : each,
   }));
+}
+
+/** Single combined fare line for invoice when "combine passengers" is enabled. */
+export function buildCombinedBaseFareLine(
+  passengers: FlightPassenger[],
+  totalBaseFare: number
+): FareLine | null {
+  const lines = buildBaseFareLines(passengers, totalBaseFare);
+  if (lines.length === 0) return null;
+  return {
+    passenger: lines[0].passenger,
+    amount: round2(lines.reduce((sum, line) => sum + line.amount, 0)),
+  };
+}
+
+export function combinedPassengerNames(passengers: FlightPassenger[]): string {
+  return getFarePassengers(passengers)
+    .map((p) => passengerDisplayName(p))
+    .filter(Boolean)
+    .join(", ");
 }
 
 /** @deprecated Use buildBaseFareLines */

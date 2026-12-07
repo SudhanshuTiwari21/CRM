@@ -23,6 +23,8 @@ export interface FlightSegment {
   layoverType?: "connection" | "plane_change" | "technical";
   layoverNote?: string;
   departureTerminal?: string;
+  /** Per-passenger seats for this leg (round-trip / multi-stop can differ by segment). */
+  seats?: Array<{ passengerIndex: number; seat: string }>;
 }
 
 export type PaxType = "adult" | "child" | "infant";
@@ -41,6 +43,14 @@ export interface FlightPassenger {
   checkInBaggage?: string;
   /** Per-passenger airline base fare for invoice breakup (INR). Adults and children. */
   baseFare?: number;
+  /** Optional outbound share when round-trip uses two different PNRs. */
+  outboundBaseFare?: number;
+  /** Optional return share when round-trip uses two different PNRs. */
+  returnBaseFare?: number;
+  /** Seat selection charge (INR) when a seat is assigned. */
+  seatCharge?: number;
+  /** Meal charge (INR) when meal preference is veg/non-veg. */
+  mealCharge?: number;
   frequentFlyerAirline?: string;
   frequentFlyerNumber?: string;
   wheelchairAssistance?: boolean;

@@ -33,7 +33,7 @@ function categoryWhere(category: DocumentCategory): Prisma.DocumentWhereInput | 
     case "bus-ticket":
       return { type: "TICKET", booking: { productType: "BUS" } };
     case "invoice":
-      return { type: "INVOICE" };
+      return { type: { in: ["INVOICE", "COMBINED_INVOICE"] } };
     default:
       return null;
   }
@@ -49,8 +49,8 @@ export async function listDocuments(params: ListDocumentsParams = {}) {
   const bookingWhere: Prisma.BookingWhereInput = { brandId };
 
   const categoryFilter = categoryWhere(category);
-  if (categoryFilter?.type) {
-    where.type = categoryFilter.type as DocumentType;
+  if (categoryFilter?.type !== undefined) {
+    where.type = categoryFilter.type;
   }
   if (categoryFilter?.booking && typeof categoryFilter.booking === "object") {
     Object.assign(bookingWhere, categoryFilter.booking);

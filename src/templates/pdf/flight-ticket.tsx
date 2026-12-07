@@ -23,6 +23,7 @@ import { brandUsesSquareLogo } from "@/lib/branding";
 import { getVoucherTermsContent } from "@/templates/pdf/voucher-terms";
 import { addonDetailLines, addonTypeLabel } from "@/lib/flight-addon";
 import { formatPassportDate } from "@/lib/passport-dates";
+import { getSegmentSeat } from "@/lib/flight-seats";
 import {
   baggageLines,
   cabinClassDisplay,
@@ -33,6 +34,8 @@ import {
   layoverLabel,
   paxTypeLabel,
   travelerDisplayName,
+  voucherAncillaryFareRows,
+  voucherPassengerFareRows,
   voucherPaymentBreakdown,
   WINGIE_COLORS,
 } from "@/lib/voucher-format";
@@ -291,11 +294,13 @@ function FlightSegmentBlock({
   airlineLogoSrc,
   flightAirline,
   cabinClass,
+  seat,
 }: {
   seg: FlightSegment;
   airlineLogoSrc?: string | null;
   flightAirline: string;
   cabinClass: CabinClass;
+  seat?: string;
 }) {
   const airline = resolveSegmentAirline(seg, flightAirline);
   return (
@@ -316,6 +321,12 @@ function FlightSegmentBlock({
           <Text style={styles.flightColLabel}>Class</Text>
           <Text style={styles.flightColValue}>{cabinClassDisplay(cabinClass)}</Text>
         </View>
+        {seat?.trim() ? (
+          <View style={styles.flightCol}>
+            <Text style={styles.flightColLabel}>Seat</Text>
+            <Text style={styles.flightColValue}>{seat.trim()}</Text>
+          </View>
+        ) : null}
       </View>
 
       <View style={styles.routeVisual}>
@@ -372,12 +383,20 @@ export function FlightTicketPDF({
   const total = Number(booking.totalAmount);
   const serviceCharge = Number(flight.serviceCharge || 0);
   const payment = voucherPaymentBreakdown({ baseFare, serviceCharge, taxes, discount, total });
+  const passengerFareRows = voucherPassengerFareRows(passengers, baseFare);
+  const ancillaryFareRows = voucherAncillaryFareRows(passengers);
   const segmentGroups = groupSegments(segments, flight.tripType);
   const terms = getVoucherTermsContent(agency.companyName);
   const isAddon = flight.tripType === "ADDON_SERVICES";
   const showInternationalDetails = Boolean(flight.showEticket);
   const addonLines = isAddon
-    ? addonDetailLines(flight.addonType, flight.addonCustomLabel, flight.addonCustomValue, passengers)
+    ? addonDetailLines(
+        flight.addonType,
+        flight.addonCustomLabel,
+        flight.addonCustomValue,
+        passengers,
+        segments
+      )
     : [];
 
   return (
@@ -446,10 +465,12 @@ export function FlightTicketPDF({
                         <Text style={styles.flightColValue}>{flight.airline}</Text>
                       </View>
                     </View>
-                    {pax.seat?.trim() ? (
+                    {getSegmentSeat(segments[0], pIdx)?.trim() || pax.seat?.trim() ? (
                       <View style={styles.flightCol}>
                         <Text style={styles.flightColLabel}>Seat</Text>
-                        <Text style={styles.flightColValue}>{pax.seat.trim()}</Text>
+                        <Text style={styles.flightColValue}>
+                          {getSegmentSeat(segments[0], pIdx)?.trim() || pax.seat?.trim()}
+                        </Text>
                       </View>
                     ) : null}
                   </View>
@@ -477,6 +498,7 @@ export function FlightTicketPDF({
                             airlineLogoSrc={segLogo}
                             flightAirline={flight.airline}
                             cabinClass={flight.cabinClass}
+                            seat={getSegmentSeat(seg, pIdx)}
                           />
                           {sIdx < group.segments.length - 1 ? (
                             <View style={styles.layoverRow}>
@@ -527,10 +549,24 @@ export function FlightTicketPDF({
 
             <Text style={styles.sectionTitle}>Payment Information</Text>
             <View style={styles.paymentBox}>
-              <View style={styles.paymentRow}>
-                <Text>Price</Text>
-                <PaymentAmount amount={payment.price} />
-              </View>
+              {passengerFareRows.map((row, i) => (
+                <View style={styles.paymentRow} key={`fare-${i}`}>
+                  <Text>{row.label}</Text>
+                  <PaymentAmount amount={row.amount} />
+                </View>
+              ))}
+              {ancillaryFareRows.map((row, i) => (
+                <View style={styles.paymentRow} key={`ancillary-${i}`}>
+                  <Text>{row.label}</Text>
+                  <PaymentAmount amount={row.amount} />
+                </View>
+              ))}
+              {serviceCharge > 0 ? (
+                <View style={styles.paymentRow}>
+                  <Text>Booking / Service Fee</Text>
+                  <PaymentAmount amount={serviceCharge} />
+                </View>
+              ) : null}
               <View style={styles.paymentRow}>
                 <Text>Taxes</Text>
                 <PaymentAmount amount={payment.taxes} />

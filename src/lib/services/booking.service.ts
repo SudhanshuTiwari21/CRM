@@ -41,6 +41,7 @@ import {
   getStateCodeFromGstin,
 } from "@/lib/gst-calculator";
 import type { FlightPassenger } from "@/types/booking";
+import { sumPassengerAncillaryCharges } from "@/lib/flight-fare-breakup";
 
 type OfflineBookingInput = z.infer<typeof offlineBookingSchema>;
 type OfflineFlightBookingInput = z.infer<typeof offlineFlightBookingSchema>;
@@ -183,8 +184,10 @@ function buildHotelTaxData(
   const buyerGstin =
     (input.buyerGstin || customerContact.gstin || "").toUpperCase() || null;
 
+  const serviceChargeGstMode = input.serviceChargeGstMode === "INCLUSIVE" ? "INCLUSIVE" : "EXTRA";
   const tax = calculateFlightGst({
     serviceCharge: input.serviceCharge,
+    serviceChargeGstMode,
     agencyStateCode,
     buyerGstin,
     buyerState: customerContact.state,
@@ -204,6 +207,7 @@ function buildHotelTaxData(
     taxFields: {
       baseFare: input.baseFare,
       serviceCharge: input.serviceCharge,
+      serviceChargeGstMode,
       discountAmount: discountAmount || null,
       invoiceTaxType: input.invoiceTaxType,
       buyerGstin,
@@ -233,8 +237,10 @@ function buildFlightTaxData(
       ? (input.buyerGstin || customerContact.gstin || "").toUpperCase() || null
       : (input.buyerGstin || customerContact.gstin || "").toUpperCase() || null;
 
+  const serviceChargeGstMode = input.serviceChargeGstMode === "INCLUSIVE" ? "INCLUSIVE" : "EXTRA";
   const tax = calculateFlightGst({
     serviceCharge: input.serviceCharge,
+    serviceChargeGstMode,
     agencyStateCode,
     buyerGstin,
     buyerState: customerContact.state,
@@ -242,8 +248,15 @@ function buildFlightTaxData(
   });
 
   const discountAmount = input.discountAmount || 0;
+  // Seat/food add-on charges are already synced into baseFare — don't add twice.
+  const addonFareSynced =
+    input.tripType === "ADDON_SERVICES" &&
+    (input.addonType === "seat" || input.addonType === "food");
+  const ancillaryCharges = addonFareSynced
+    ? 0
+    : sumPassengerAncillaryCharges(input.passengers || []);
   const invoiceSubtotal = calculateFlightInvoiceTotal(
-    input.baseFare,
+    input.baseFare + ancillaryCharges,
     input.serviceCharge,
     tax,
     discountAmount
@@ -271,10 +284,14 @@ function buildFlightTaxData(
       paymentGatewayCharge: paymentGatewayCharge || null,
       secondaryPnr: input.secondaryPnr || null,
       showEticket: input.showEticket || false,
-      showPassengerName: input.showPassengerName !== false,
+      showPassengerName: Boolean(input.showPassengerName),
+      showTravelDate: Boolean(input.showTravelDate),
+      showJourneyTiming: Boolean(input.showJourneyTiming),
+      combineInvoicePassengers: Boolean(input.combineInvoicePassengers),
       checkInAssistance: input.checkInAssistance || false,
       baseFare: input.baseFare,
       serviceCharge: input.serviceCharge,
+      serviceChargeGstMode,
       discountAmount: discountAmount || null,
       invoiceTaxType: input.invoiceTaxType,
       buyerGstin,
@@ -370,7 +387,10 @@ export async function createOfflineBooking(input: OfflineBookingInput, userId?: 
         paymentGatewayCharge: flightInput.paymentGatewayCharge || null,
         secondaryPnr: flightInput.secondaryPnr || null,
         showEticket: flightInput.showEticket || false,
-        showPassengerName: flightInput.showPassengerName !== false,
+        showPassengerName: Boolean(flightInput.showPassengerName),
+        showTravelDate: Boolean(flightInput.showTravelDate),
+        showJourneyTiming: Boolean(flightInput.showJourneyTiming),
+        combineInvoicePassengers: Boolean(flightInput.combineInvoicePassengers),
         checkInAssistance: flightInput.checkInAssistance || false,
         airlineLogoUrl: getAirlineLogoUrl(airline) || undefined,
         invoiceNarration: flightInput.invoiceNarration || null,
@@ -396,6 +416,7 @@ export async function createOfflineBooking(input: OfflineBookingInput, userId?: 
         data: {
           ...baseData,
           totalAmount,
+          pnr: flightInput.pnr?.trim().toUpperCase() || null,
           flightBooking: {
             create: flightData as Prisma.FlightBookingUncheckedCreateWithoutBookingInput,
           },

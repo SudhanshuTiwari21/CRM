@@ -181,7 +181,10 @@ function SimpleEditForm({
     internalNotes: internalNotes || "",
     totalAmount: String(totalAmount),
     invoiceNarration: flight?.invoiceNarration || "",
-    showPassengerName: flight?.showPassengerName !== false,
+    showPassengerName: Boolean(flight?.showPassengerName),
+    showTravelDate: Boolean(flight?.showTravelDate),
+    showJourneyTiming: Boolean(flight?.showJourneyTiming),
+    combineInvoicePassengers: Boolean(flight?.combineInvoicePassengers),
     baseFare: flight?.baseFare != null ? String(flight.baseFare) : "",
     serviceCharge: flight?.serviceCharge != null ? String(flight.serviceCharge) : "",
     discountAmount: flight?.discountAmount != null ? String(flight.discountAmount) : "",
@@ -208,6 +211,9 @@ function SimpleEditForm({
       } else {
         payload.invoiceNarration = form.invoiceNarration;
         payload.showPassengerName = form.showPassengerName;
+        payload.showTravelDate = form.showTravelDate;
+        payload.showJourneyTiming = form.showJourneyTiming;
+        payload.combineInvoicePassengers = form.combineInvoicePassengers;
         if (form.baseFare) payload.baseFare = Number(form.baseFare);
         if (form.serviceCharge) payload.serviceCharge = Number(form.serviceCharge);
         if (form.discountAmount) payload.discountAmount = Number(form.discountAmount);
@@ -258,10 +264,28 @@ function SimpleEditForm({
         {productType === "FLIGHT" && (
           <EditFormSection title="Invoice & Pricing" description="Fare breakup shown on tax invoice">
             <FormSettingToggle
-              label="Show passenger name on invoice"
-              description="Hide for privacy-sensitive B2B invoices"
+              label="Combine passengers on invoice"
+              description="One fare line for the booking instead of separate lines per passenger"
+              checked={form.combineInvoicePassengers}
+              onCheckedChange={(v) => setForm({ ...form, combineInvoicePassengers: v })}
+            />
+            <FormSettingToggle
+              label="Show passenger name"
+              description="Show passenger name(s) in the fare description"
               checked={form.showPassengerName}
               onCheckedChange={(v) => setForm({ ...form, showPassengerName: v })}
+            />
+            <FormSettingToggle
+              label="Show travel date"
+              description="Show departure date on journey details"
+              checked={form.showTravelDate}
+              onCheckedChange={(v) => setForm({ ...form, showTravelDate: v })}
+            />
+            <FormSettingToggle
+              label="Show journey timing"
+              description="Show departure time on journey details"
+              checked={form.showJourneyTiming}
+              onCheckedChange={(v) => setForm({ ...form, showJourneyTiming: v })}
             />
             <div className="space-y-2">
               <Label>Invoice Remarks / Narration</Label>

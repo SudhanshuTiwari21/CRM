@@ -67,11 +67,20 @@ export function formatCustomerName(title: string | undefined, name: string) {
 
 /** Prefix company / B2B buyer names with M/s for invoices and ledgers. */
 export function formatCompanyBillingName(name: string) {
-  const trimmed = name.trim();
+  let trimmed = name.trim();
   if (!trimmed) return trimmed;
-  if (/^m\/s\.?\s/i.test(trimmed) || /^messrs\.?\s/i.test(trimmed)) {
-    return trimmed;
+
+  // Drop repeated M/s / personal titles so we never print "M/s Ms Foo".
+  for (let i = 0; i < 4; i++) {
+    const next = trimmed
+      .replace(/^(m\/s|messrs)\.?\s+/i, "")
+      .replace(/^(mr|mrs|ms|miss|mstr|master|dr|prof)\.?\s+/i, "")
+      .trim();
+    if (next === trimmed) break;
+    trimmed = next;
   }
+
+  if (!trimmed) return name.trim();
   return `M/s ${trimmed}`;
 }
 

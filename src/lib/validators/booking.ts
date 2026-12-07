@@ -31,6 +31,14 @@ export const flightSegmentSchema = z.object({
   layoverType: z.enum(["connection", "plane_change", "technical"]).optional(),
   layoverNote: z.string().optional(),
   departureTerminal: z.string().optional(),
+  seats: z
+    .array(
+      z.object({
+        passengerIndex: z.coerce.number().int().min(0),
+        seat: z.string().min(1),
+      })
+    )
+    .optional(),
 });
 
 export const flightPassengerSchema = z.object({
@@ -45,6 +53,10 @@ export const flightPassengerSchema = z.object({
   handBaggage: z.string().optional(),
   checkInBaggage: z.string().optional(),
   baseFare: z.coerce.number().min(0).optional(),
+  outboundBaseFare: z.coerce.number().min(0).optional(),
+  returnBaseFare: z.coerce.number().min(0).optional(),
+  seatCharge: z.coerce.number().min(0).optional(),
+  mealCharge: z.coerce.number().min(0).optional(),
   frequentFlyerAirline: z.string().optional(),
   frequentFlyerNumber: z.string().optional(),
   wheelchairAssistance: z.boolean().optional(),
@@ -316,9 +328,13 @@ export const offlineFlightBookingSchema = z
   cabinClass: z.enum(["ECONOMY", "PREMIUM_ECONOMY", "BUSINESS"]).optional(),
   fareType: z.enum(["NORMAL", "CORP", "FLEXI", "UPFRONT"]).optional(),
   paymentGatewayCharge: z.coerce.number().min(0).optional(),
+  pnr: z.string().optional(),
   secondaryPnr: z.string().optional(),
   showEticket: z.boolean().optional(),
   showPassengerName: z.boolean().optional(),
+  showTravelDate: z.boolean().optional(),
+  showJourneyTiming: z.boolean().optional(),
+  combineInvoicePassengers: z.boolean().optional(),
   checkInAssistance: z.boolean().optional(),
   segments: z.array(flightSegmentSchema).min(1),
   passengers: z.array(flightPassengerSchema).min(1),
@@ -332,6 +348,7 @@ export const offlineFlightBookingSchema = z
     .refine((v) => !v || gstinRegex.test(v.toUpperCase()), "Invalid GSTIN format"),
   baseFare: z.coerce.number().min(0),
   serviceCharge: z.coerce.number().min(0),
+  serviceChargeGstMode: z.enum(["EXTRA", "INCLUSIVE"]).optional(),
   discountAmount: z.coerce.number().min(0).optional(),
   invoiceNarration: z.string().optional(),
   msmeNumber: z.string().optional(),
@@ -339,7 +356,16 @@ export const offlineFlightBookingSchema = z
   includeCancellationPolicy: z.boolean().optional(),
   })
   .superRefine(refineOfflineBilling)
-  .superRefine(refineInternationalPassengers);
+  .superRefine(refineInternationalPassengers)
+  .superRefine((data, ctx) => {
+    if (data.tripType === "ADDON_SERVICES" && data.addonType === "seat" && !data.pnr?.trim()) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "Original ticket PNR is required for seat add-on bookings",
+        path: ["pnr"],
+      });
+    }
+  });
 
 export const offlineHotelBookingSchema = z
   .object({
@@ -388,6 +414,7 @@ export const offlineHotelBookingSchema = z
     .refine((v) => !v || gstinRegex.test(v.toUpperCase()), "Invalid GSTIN format"),
   baseFare: z.coerce.number().min(0),
   serviceCharge: z.coerce.number().min(0),
+  serviceChargeGstMode: z.enum(["EXTRA", "INCLUSIVE"]).optional(),
   discountAmount: z.coerce.number().min(0).optional(),
   invoiceNarration: z.string().optional(),
   msmeNumber: z.string().optional(),

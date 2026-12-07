@@ -2,6 +2,7 @@ import type { AddonType } from "@prisma/client";
 import type { FlightPassenger, FlightSegment } from "@/types/booking";
 import { normalizeFlightDateTime } from "@/lib/flight-datetime";
 import { ADDON_TYPE_OPTIONS } from "@/lib/constants/flight";
+import { anyPassengerHasSeat, segmentSeatDetailLines } from "@/lib/flight-seats";
 
 export type AddonTypeForm = (typeof ADDON_TYPE_OPTIONS)[number]["value"];
 
@@ -49,13 +50,15 @@ export function validateAddonBooking(
   addonType: AddonTypeForm | undefined,
   passengers: FlightPassenger[],
   addonCustomLabel?: string,
-  addonCustomValue?: string
+  addonCustomValue?: string,
+  segments: FlightSegment[] = []
 ) {
   if (!addonType) throw new Error("Select add-on service type");
 
   if (addonType === "seat") {
-    const hasSeat = passengers.some((p) => p.seat?.trim());
-    if (!hasSeat) throw new Error("Enter seat number for the passenger");
+    if (!anyPassengerHasSeat(passengers, segments)) {
+      throw new Error("Enter seat number for the passenger in the airline / add-on section");
+    }
   }
 
   if (addonType === "food") {
@@ -73,17 +76,23 @@ export function addonDetailLines(
   addonType: AddonType | AddonTypeForm | null | undefined,
   customLabel?: string | null,
   customValue?: string | null,
-  passengers: FlightPassenger[] = []
+  passengers: FlightPassenger[] = [],
+  segments: FlightSegment[] = []
 ): string[] {
   const type = typeof addonType === "string" ? addonType.toUpperCase() : "";
   const lines: string[] = [`Service: ${addonTypeLabel(addonType, customLabel)}`];
 
-  passengers.forEach((p) => {
-    const name = `${p.title} ${p.firstName} ${p.lastName}`.trim();
-    if (p.seat?.trim()) {
-      lines.push(`Seat${name ? ` - ${name}` : ""}: ${p.seat.trim()}`);
-    }
-  });
+  const seatLines = segmentSeatDetailLines(segments, passengers);
+  if (seatLines.length) {
+    lines.push(...seatLines);
+  } else {
+    passengers.forEach((p) => {
+      const name = `${p.title} ${p.firstName} ${p.lastName}`.trim();
+      if (p.seat?.trim()) {
+        lines.push(`Seat${name ? ` - ${name}` : ""}: ${p.seat.trim()}`);
+      }
+    });
+  }
 
   if (type === "FOOD") {
     passengers.forEach((p) => {
