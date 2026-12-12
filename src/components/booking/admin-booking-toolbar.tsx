@@ -1,7 +1,7 @@
 "use client";
 
 import { useSession } from "next-auth/react";
-import type { BookingStatus, CancellationCategory, FlightBooking, HotelBooking, ProductType } from "@prisma/client";
+import type { BookingStatus, CancellationCategory, FlightBooking, HotelBooking, ProductType, VisaBooking } from "@prisma/client";
 import type { BookingCustomerContact } from "@/lib/cash-customer";
 import { BookingActions } from "@/components/booking/booking-actions";
 import { EditBookingDialog } from "@/components/booking/edit-booking-dialog";
@@ -23,6 +23,7 @@ interface AdminBookingToolbarProps {
   customerContact: BookingCustomerContact;
   flight?: FlightBooking | null;
   hotel?: HotelBooking | null;
+  visa?: VisaBooking | null;
 }
 
 export function AdminBookingToolbar(props: AdminBookingToolbarProps) {
@@ -48,6 +49,7 @@ export function AdminBookingToolbar(props: AdminBookingToolbarProps) {
             totalAmount={props.totalAmount}
             flight={props.flight}
             hotel={props.hotel}
+            visa={props.visa}
           />
           {showCancel && (
             <CancelBookingDialog

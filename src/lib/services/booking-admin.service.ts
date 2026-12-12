@@ -11,6 +11,7 @@ import {
   calculateFlightInvoiceTotal,
   FLIGHT_SERVICE_HSN,
   HOTEL_SERVICE_HSN,
+  VISA_SERVICE_HSN,
   getStateCodeFromGstin,
 } from "@/lib/gst-calculator";
 import { applyCardGatewayCharge } from "@/lib/payment-gateway";
@@ -68,7 +69,7 @@ export async function updateBookingAsAdmin(
 ) {
   const booking = await prisma.booking.findUnique({
     where: { id: bookingId },
-    include: { flightBooking: true, hotelBooking: true, customer: true, payments: true },
+    include: { flightBooking: true, hotelBooking: true, visaBooking: true, customer: true, payments: true },
   });
   if (!booking) throw new Error("Booking not found");
 
@@ -275,6 +276,98 @@ export async function updateBookingAsAdmin(
           checkInAssistance: input.checkInAssistance ?? booking.flightBooking.checkInAssistance,
         })
       );
+    }
+  }
+
+  if (booking.visaBooking) {
+    const visaData: Record<string, unknown> = {};
+    const agency = await getAgencySettings();
+    const agencyHasGst = Boolean(agency?.gstin?.trim());
+    const agencyStateCode = getStateCodeFromGstin(agency?.gstin);
+    const invoiceTaxType = input.invoiceTaxType ?? booking.visaBooking.invoiceTaxType;
+    const buyerGstin =
+      input.buyerGstin !== undefined
+        ? input.buyerGstin?.toUpperCase() || null
+        : booking.visaBooking.buyerGstin;
+    const baseFare = input.baseFare ?? Number(booking.visaBooking.baseFare || 0);
+    const serviceCharge = input.serviceCharge ?? Number(booking.visaBooking.serviceCharge || 0);
+    const serviceChargeGstMode =
+      input.serviceChargeGstMode ?? booking.visaBooking.serviceChargeGstMode ?? "EXTRA";
+    const discountAmount = input.discountAmount ?? Number(booking.visaBooking.discountAmount || 0);
+
+    if (
+      agencyHasGst &&
+      (input.baseFare !== undefined ||
+        input.serviceCharge !== undefined ||
+        input.serviceChargeGstMode !== undefined ||
+        input.discountAmount !== undefined ||
+        input.invoiceTaxType !== undefined ||
+        input.buyerGstin !== undefined)
+    ) {
+      const tax = calculateFlightGst({
+        serviceCharge,
+        serviceChargeGstMode,
+        agencyStateCode,
+        buyerGstin,
+        buyerState: booking.visaBooking.buyerState ?? booking.customer.state,
+        invoiceTaxType,
+      });
+      bookingData.totalAmount = calculateFlightInvoiceTotal(
+        baseFare,
+        serviceCharge,
+        tax,
+        discountAmount
+      );
+      visaData.serviceChargeGstMode = serviceChargeGstMode;
+      visaData.cgstRate = tax.cgstRate;
+      visaData.sgstRate = tax.sgstRate;
+      visaData.igstRate = tax.igstRate;
+      visaData.cgstAmount = tax.cgstAmount;
+      visaData.sgstAmount = tax.sgstAmount;
+      visaData.igstAmount = tax.igstAmount;
+      visaData.buyerState = tax.buyerState;
+      visaData.buyerStateCode = tax.buyerStateCode;
+      visaData.placeOfSupply = tax.placeOfSupply;
+      visaData.buyerGstin = buyerGstin;
+      visaData.baseFare = baseFare;
+      visaData.serviceCharge = serviceCharge;
+      visaData.discountAmount = discountAmount || null;
+      visaData.invoiceTaxType = invoiceTaxType;
+      visaData.hsnSac = VISA_SERVICE_HSN;
+    } else {
+      if (input.baseFare !== undefined) visaData.baseFare = input.baseFare;
+      if (input.serviceCharge !== undefined) visaData.serviceCharge = input.serviceCharge;
+      if (input.discountAmount !== undefined) visaData.discountAmount = input.discountAmount;
+      if (input.invoiceTaxType !== undefined) visaData.invoiceTaxType = input.invoiceTaxType;
+      if (input.buyerGstin !== undefined) visaData.buyerGstin = input.buyerGstin?.toUpperCase() || null;
+    }
+
+    if (input.invoiceNarration !== undefined) visaData.invoiceNarration = input.invoiceNarration || null;
+    if (input.msmeNumber !== undefined) visaData.msmeNumber = input.msmeNumber || null;
+    if (input.destinationCountry !== undefined) visaData.destinationCountry = input.destinationCountry;
+    if (input.visaType !== undefined) visaData.visaType = input.visaType;
+    if (input.entryType !== undefined) visaData.entryType = input.entryType;
+    if (input.processingType !== undefined) visaData.processingType = input.processingType;
+    if (input.nationality !== undefined) visaData.nationality = input.nationality || "Indian";
+    if (input.applicationRef !== undefined) {
+      visaData.applicationRef = input.applicationRef || null;
+      bookingData.pnr = input.applicationRef || input.visaNumber || booking.pnr;
+    }
+    if (input.visaNumber !== undefined) visaData.visaNumber = input.visaNumber || null;
+    if (input.travelFrom !== undefined) visaData.travelFrom = input.travelFrom ? new Date(input.travelFrom) : null;
+    if (input.travelTo !== undefined) visaData.travelTo = input.travelTo ? new Date(input.travelTo) : null;
+    if (input.appointmentDate !== undefined) {
+      visaData.appointmentDate = input.appointmentDate ? new Date(input.appointmentDate) : null;
+    }
+    if (input.stayDuration !== undefined) visaData.stayDuration = input.stayDuration || null;
+    if (input.remarks !== undefined) visaData.remarks = input.remarks || null;
+    if (input.applicants !== undefined) visaData.applicants = input.applicants;
+
+    if (Object.keys(visaData).length) {
+      await prisma.visaBooking.update({
+        where: { bookingId },
+        data: visaData,
+      });
     }
   }
 
@@ -578,7 +671,7 @@ export async function updateBookingAsAdmin(
 
   return prisma.booking.findUnique({
     where: { id: bookingId },
-    include: { customer: true, flightBooking: true, hotelBooking: true, documents: true },
+    include: { customer: true, flightBooking: true, hotelBooking: true, visaBooking: true, documents: true },
   });
 }
 

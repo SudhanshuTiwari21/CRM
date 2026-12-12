@@ -15,6 +15,7 @@ import {
   buildFlightItineraryMessage,
   buildGenericConfirmedMessage,
   buildHotelConfirmedMessage,
+  buildVisaConfirmedMessage,
 } from "@/lib/whatsapp-messages";
 
 async function sendBookingEmail(
@@ -124,6 +125,7 @@ async function sendBookingWhatsApp(
       flightBooking: true,
       hotelBooking: true,
       busBooking: true,
+      visaBooking: true,
     },
   });
   const agency = await getAgencySettings();
@@ -172,6 +174,13 @@ async function sendBookingWhatsApp(
       booking,
       customer: customerForMsg,
       bus: booking.busBooking,
+    });
+  } else if (booking.productType === "VISA" && booking.visaBooking) {
+    body = buildVisaConfirmedMessage({
+      agency,
+      booking,
+      customer: customerForMsg,
+      visa: booking.visaBooking,
     });
   } else {
     body = buildGenericConfirmedMessage({

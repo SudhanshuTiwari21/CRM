@@ -9,7 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { parseApiResponse } from "@/lib/parse-api-response";
 import type { ParsedTicketResult } from "@/lib/services/ticket-parse.service";
 
-type ProductType = "FLIGHT" | "HOTEL" | "BUS";
+type ProductType = "FLIGHT" | "HOTEL" | "BUS" | "VISA";
 
 export function TicketUploadPanel({
   productType,

@@ -421,6 +421,56 @@ export const offlineHotelBookingSchema = z
   })
   .superRefine(refineOfflineBilling);
 
+export const visaApplicantSchema = z.object({
+  title: z.string().optional(),
+  firstName: z.string().min(1, "Applicant first name is required"),
+  lastName: z.string().optional().or(z.literal("")),
+  passportNumber: z.string().optional(),
+  dateOfBirth: z.string().optional(),
+  nationality: z.string().optional(),
+});
+
+export const offlineVisaBookingSchema = z
+  .object({
+  productType: z.literal("VISA"),
+  channel: z.literal("OFFLINE"),
+  billingType: z.enum(["CASH", "LEDGER"]),
+  cashBillTo: cashBillToSchema.optional(),
+  ledgerBillTo: cashBillToSchema.optional(),
+  ledgerMode: z.enum(["EXISTING", "NEW"]).optional(),
+  customerId: z.string().optional(),
+  customer: customerSchema.optional(),
+  totalAmount: z.coerce.number().positive(),
+  destinationCountry: z.string().min(1, "Destination country is required"),
+  visaType: z.string().min(1).optional(),
+  entryType: z.string().optional(),
+  processingType: z.string().optional(),
+  nationality: z.string().optional(),
+  applicationRef: z.string().optional(),
+  visaNumber: z.string().optional(),
+  travelFrom: z.string().optional(),
+  travelTo: z.string().optional(),
+  appointmentDate: z.string().optional(),
+  stayDuration: z.string().optional(),
+  remarks: z.string().optional(),
+  applicants: z.array(visaApplicantSchema).min(1, "At least one applicant is required"),
+  paymentMethod: z.enum(["UPI", "Cash", "Card", "Bank Transfer", "CREDIT"]).optional(),
+  internalNotes: z.string().optional(),
+  invoiceTaxType: z.enum(["ITC", "NON_ITC"]),
+  buyerGstin: z
+    .string()
+    .optional()
+    .or(z.literal(""))
+    .refine((v) => !v || gstinRegex.test(v.toUpperCase()), "Invalid GSTIN format"),
+  baseFare: z.coerce.number().min(0),
+  serviceCharge: z.coerce.number().min(0),
+  serviceChargeGstMode: z.enum(["EXTRA", "INCLUSIVE"]).optional(),
+  discountAmount: z.coerce.number().min(0).optional(),
+  invoiceNarration: z.string().optional(),
+  msmeNumber: z.string().optional(),
+  })
+  .superRefine(refineOfflineBilling);
+
 export const offlineBusBookingSchema = z
   .object({
   productType: z.literal("BUS"),
@@ -449,6 +499,7 @@ export const offlineBookingSchema = z.union([
   offlineFlightBookingSchema,
   offlineHotelBookingSchema,
   offlineBusBookingSchema,
+  offlineVisaBookingSchema,
 ]);
 
 export const confirmPnrSchema = z.object({

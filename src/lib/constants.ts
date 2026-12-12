@@ -30,7 +30,29 @@ export const PRODUCT_LABELS: Record<ProductType, string> = {
   FLIGHT: "Flight",
   HOTEL: "Hotel",
   BUS: "Bus",
+  VISA: "Visa",
 };
+
+export const VISA_TYPE_OPTIONS = [
+  { value: "TOURIST", label: "Tourist" },
+  { value: "BUSINESS", label: "Business" },
+  { value: "TRANSIT", label: "Transit" },
+  { value: "STUDENT", label: "Student" },
+  { value: "WORK", label: "Work" },
+  { value: "MEDICAL", label: "Medical" },
+  { value: "OTHER", label: "Other" },
+] as const;
+
+export const VISA_ENTRY_OPTIONS = [
+  { value: "SINGLE", label: "Single Entry" },
+  { value: "MULTIPLE", label: "Multiple Entry" },
+] as const;
+
+export const VISA_PROCESSING_OPTIONS = [
+  { value: "NORMAL", label: "Normal" },
+  { value: "URGENT", label: "Urgent" },
+  { value: "EXPRESS", label: "Express" },
+] as const;
 
 export const PAYMENT_METHODS = [
   "Cash",

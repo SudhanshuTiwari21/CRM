@@ -27,6 +27,15 @@ export interface FlightSegment {
   seats?: Array<{ passengerIndex: number; seat: string }>;
 }
 
+export interface VisaApplicant {
+  title?: string;
+  firstName: string;
+  lastName?: string;
+  passportNumber?: string;
+  dateOfBirth?: string;
+  nationality?: string;
+}
+
 export type PaxType = "adult" | "child" | "infant";
 export type MealPreference = "veg" | "nonveg" | "none";
 

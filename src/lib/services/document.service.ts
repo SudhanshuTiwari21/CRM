@@ -5,9 +5,10 @@ import { prisma } from "@/lib/db";
 import { FlightTicketPDF } from "@/templates/pdf/flight-ticket";
 import { HotelVoucherPDF } from "@/templates/pdf/hotel-voucher";
 import { BusTicketPDF } from "@/templates/pdf/bus-ticket";
+import { VisaVoucherPDF } from "@/templates/pdf/visa-voucher";
 import { InvoicePDF } from "@/templates/pdf/invoice";
 import type { DocumentType } from "@prisma/client";
-import type { FlightPassenger, FlightSegment, HotelGuest, BusPassenger } from "@/types/booking";
+import type { FlightPassenger, FlightSegment, HotelGuest, BusPassenger, VisaApplicant } from "@/types/booking";
 import { logActivity } from "./activity.service";
 import { getBookingCustomerContact } from "@/lib/cash-customer";
 import { getPdfLogoDataUri } from "@/lib/pdf-logo";
@@ -110,6 +111,7 @@ export async function generateBookingDocuments(bookingId: string, userId?: strin
       flightBooking: true,
       hotelBooking: true,
       busBooking: true,
+      visaBooking: true,
       payments: true,
     },
   });
@@ -187,6 +189,23 @@ export async function generateBookingDocuments(bookingId: string, userId?: strin
     documents.push({ type: "VOUCHER", fileName: voucherFileName, storagePath: voucherPath });
   }
 
+  if (booking.productType === "VISA" && booking.visaBooking) {
+    const applicants = booking.visaBooking.applicants as unknown as VisaApplicant[];
+    const voucherBuffer = await renderToBuffer(
+      VisaVoucherPDF({
+        agency,
+        booking,
+        visa: booking.visaBooking,
+        applicants,
+        logoSrc,
+      })
+    );
+    const voucherFileName = brandedPdfName(booking.publicRef, "visa-voucher", brandId);
+    const voucherPath = path.join(storageDir, voucherFileName);
+    await fs.writeFile(voucherPath, voucherBuffer);
+    documents.push({ type: "VOUCHER", fileName: voucherFileName, storagePath: voucherPath });
+  }
+
   if (booking.productType === "BUS" && booking.busBooking) {
     const ticketBuffer = await renderToBuffer(
       BusTicketPDF({
@@ -211,6 +230,7 @@ export async function generateBookingDocuments(bookingId: string, userId?: strin
       payments: booking.payments,
       flight: booking.flightBooking,
       hotel: booking.hotelBooking,
+      visa: booking.visaBooking,
       segments: booking.flightBooking
         ? (booking.flightBooking.segments as unknown as FlightSegment[])
         : undefined,

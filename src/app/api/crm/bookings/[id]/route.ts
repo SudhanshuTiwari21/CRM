@@ -19,6 +19,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
         flightBooking: true,
         hotelBooking: true,
         busBooking: true,
+        visaBooking: true,
         payments: true,
         documents: true,
         emailLogs: { orderBy: { createdAt: "desc" } },

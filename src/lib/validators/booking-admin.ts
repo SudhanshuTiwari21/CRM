@@ -4,6 +4,7 @@ import {
   flightSegmentSchema,
   hotelGuestSchema,
   hotelRoomSchema,
+  visaApplicantSchema,
   optionalPanSchema,
   phoneSchema,
 } from "@/lib/validators/booking";
@@ -86,6 +87,19 @@ export const adminBookingUpdateSchema = z.object({
   extraServicesReservationsEmail: z.string().email().optional().or(z.literal("")),
   extraServicesNotifiedToHotel: z.boolean().optional(),
   confirmationNo: z.string().optional(),
+  destinationCountry: z.string().min(1).optional(),
+  visaType: z.string().optional(),
+  entryType: z.string().optional(),
+  processingType: z.string().optional(),
+  nationality: z.string().optional(),
+  applicationRef: z.string().optional(),
+  visaNumber: z.string().optional(),
+  travelFrom: z.string().optional(),
+  travelTo: z.string().optional(),
+  appointmentDate: z.string().optional(),
+  stayDuration: z.string().optional(),
+  remarks: z.string().optional(),
+  applicants: z.array(visaApplicantSchema).min(1).optional(),
 }).superRefine((data, ctx) => {
   if (data.paymentStatus === "PAID" && !data.paymentMethod?.trim()) {
     ctx.addIssue({

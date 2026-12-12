@@ -27,6 +27,7 @@ enum ProductType {
   FLIGHT
   HOTEL
   BUS
+  VISA
 }
 
 enum BookingStatus {
@@ -489,6 +490,7 @@ model Booking {
   flightBooking FlightBooking?
   hotelBooking  HotelBooking?
   busBooking    BusBooking?
+  visaBooking   VisaBooking?
   payments      Payment[]
   documents     Document[]
   emailLogs     EmailLog[]
@@ -784,6 +786,44 @@ model BusBooking {
   arrivalAt       DateTime
   seats           Json
   passengers      Json
+
+  booking Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+}
+
+model VisaBooking {
+  id                   String               @id @default(cuid())
+  bookingId            String               @unique
+  destinationCountry   String
+  visaType             String               @default("TOURIST")
+  entryType            String               @default("SINGLE")
+  processingType       String               @default("NORMAL")
+  nationality          String               @default("Indian")
+  applicationRef       String?
+  visaNumber           String?
+  travelFrom           DateTime?
+  travelTo             DateTime?
+  appointmentDate      DateTime?
+  stayDuration         String?
+  remarks              String?
+  applicants           Json
+  baseFare             Decimal?             @db.Decimal(12, 2)
+  serviceCharge        Decimal?             @db.Decimal(12, 2)
+  serviceChargeGstMode ServiceChargeGstMode @default(EXTRA)
+  discountAmount       Decimal?             @db.Decimal(12, 2)
+  invoiceTaxType       InvoiceTaxType       @default(NON_ITC)
+  buyerGstin           String?
+  buyerState           String?
+  buyerStateCode       String?
+  placeOfSupply        String?
+  invoiceNarration     String?
+  msmeNumber           String?
+  hsnSac               String               @default("998559")
+  cgstRate             Decimal?             @db.Decimal(5, 2)
+  sgstRate             Decimal?             @db.Decimal(5, 2)
+  igstRate             Decimal?             @db.Decimal(5, 2)
+  cgstAmount           Decimal?             @db.Decimal(12, 2)
+  sgstAmount           Decimal?             @db.Decimal(12, 2)
+  igstAmount           Decimal?             @db.Decimal(12, 2)
 
   booking Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
 }

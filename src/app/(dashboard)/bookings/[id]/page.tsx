@@ -12,7 +12,7 @@ import { BookingQuickActions } from "@/components/booking/booking-quick-actions"
 import { CHANNEL_LABELS, PRODUCT_LABELS } from "@/lib/constants";
 import { formatCurrency, formatDateTime, formatDate } from "@/lib/utils";
 import { formatFlightWallClock } from "@/lib/flight-datetime";
-import type { FlightSegment, FlightPassenger, HotelGuest, BusPassenger } from "@/types/booking";
+import type { FlightSegment, FlightPassenger, HotelGuest, BusPassenger, VisaApplicant } from "@/types/booking";
 import { normalizeHotelRooms } from "@/lib/hotel-rooms";
 import { buildBaseFareLines, passengerFareLabel } from "@/lib/flight-fare-breakup";
 import { addonDetailLines, addonTypeLabel } from "@/lib/flight-addon";
@@ -38,6 +38,7 @@ export default async function BookingDetailPage({ params }: { params: Promise<{ 
       flightBooking: true,
       hotelBooking: true,
       busBooking: true,
+      visaBooking: true,
       payments: true,
       documents: true,
       emailLogs: { orderBy: { createdAt: "desc" } },
@@ -130,6 +131,11 @@ export default async function BookingDetailPage({ params }: { params: Promise<{ 
               customerContact={displayCustomer}
               flight={booking.flightBooking}
               hotel={booking.hotelBooking}
+              visa={
+                booking.visaBooking
+                  ? (JSON.parse(JSON.stringify(booking.visaBooking)) as typeof booking.visaBooking)
+                  : null
+              }
             />
           </div>
         }
@@ -381,6 +387,38 @@ export default async function BookingDetailPage({ params }: { params: Promise<{ 
               </CardContent>
             </Card>
           )}
+          {booking.visaBooking && (
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-base">
+                  {booking.visaBooking.destinationCountry} Visa
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-2 text-sm">
+                <p>Type: {booking.visaBooking.visaType}</p>
+                <p>Entry: {booking.visaBooking.entryType}</p>
+                <p>Processing: {booking.visaBooking.processingType}</p>
+                <p>Nationality: {booking.visaBooking.nationality}</p>
+                {booking.visaBooking.applicationRef && (
+                  <p>Application Ref: {booking.visaBooking.applicationRef}</p>
+                )}
+                {booking.visaBooking.visaNumber && <p>Visa Number: {booking.visaBooking.visaNumber}</p>}
+                {booking.visaBooking.travelFrom && (
+                  <p>Travel From: {formatDate(booking.visaBooking.travelFrom)}</p>
+                )}
+                {booking.visaBooking.travelTo && (
+                  <p>Travel To: {formatDate(booking.visaBooking.travelTo)}</p>
+                )}
+                {booking.visaBooking.appointmentDate && (
+                  <p>Appointment: {formatDate(booking.visaBooking.appointmentDate)}</p>
+                )}
+                {booking.visaBooking.stayDuration && <p>Stay: {booking.visaBooking.stayDuration}</p>}
+                {booking.visaBooking.remarks && (
+                  <p className="whitespace-pre-wrap text-muted-foreground">{booking.visaBooking.remarks}</p>
+                )}
+              </CardContent>
+            </Card>
+          )}
           {booking.busBooking && (
             <Card>
               <CardHeader><CardTitle className="text-base">{booking.busBooking.operator}</CardTitle></CardHeader>
@@ -473,6 +511,21 @@ export default async function BookingDetailPage({ params }: { params: Promise<{ 
                   ))}
                 </div>
               )}
+              {booking.visaBooking && (
+                <div className="space-y-3">
+                  {(booking.visaBooking.applicants as unknown as VisaApplicant[]).map((p, i) => (
+                    <div key={i} className="rounded-lg border p-3">
+                      <p className="font-medium">
+                        {[p.title, p.firstName, p.lastName].filter(Boolean).join(" ")}
+                      </p>
+                      <p className="text-sm text-muted-foreground">
+                        Passport: {p.passportNumber || "-"} · DOB: {p.dateOfBirth || "-"} ·{" "}
+                        {p.nationality || booking.visaBooking?.nationality}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              )}
               {booking.busBooking && (
                 <div className="space-y-3">
                   {(booking.busBooking.passengers as unknown as BusPassenger[]).map((p, i) => (
@@ -530,6 +583,29 @@ export default async function BookingDetailPage({ params }: { params: Promise<{ 
                     )}
                     {booking.flightBooking.buyerGstin && (
                       <p className="sm:col-span-2"><span className="text-muted-foreground">Buyer GSTIN:</span> {booking.flightBooking.buyerGstin}</p>
+                    )}
+                  </div>
+                </div>
+              )}
+              {booking.visaBooking?.baseFare != null && (
+                <div className="rounded-lg border p-4 text-sm space-y-2">
+                  <p className="font-medium">
+                    Invoice: {booking.visaBooking.invoiceTaxType === "ITC" ? "ITC (B2B)" : "Non-ITC (B2C)"}
+                  </p>
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    <p><span className="text-muted-foreground">Visa Charges:</span> {formatCurrency(Number(booking.visaBooking.baseFare))}</p>
+                    <p><span className="text-muted-foreground">Service Charge:</span> {formatCurrency(Number(booking.visaBooking.serviceCharge || 0))}</p>
+                    {Number(booking.visaBooking.cgstAmount) > 0 && (
+                      <p><span className="text-muted-foreground">CGST ({Number(booking.visaBooking.cgstRate)}%):</span> {formatCurrency(Number(booking.visaBooking.cgstAmount))}</p>
+                    )}
+                    {Number(booking.visaBooking.sgstAmount) > 0 && (
+                      <p><span className="text-muted-foreground">SGST ({Number(booking.visaBooking.sgstRate)}%):</span> {formatCurrency(Number(booking.visaBooking.sgstAmount))}</p>
+                    )}
+                    {Number(booking.visaBooking.igstAmount) > 0 && (
+                      <p><span className="text-muted-foreground">IGST ({Number(booking.visaBooking.igstRate)}%):</span> {formatCurrency(Number(booking.visaBooking.igstAmount))}</p>
+                    )}
+                    {booking.visaBooking.buyerGstin && (
+                      <p className="sm:col-span-2"><span className="text-muted-foreground">Buyer GSTIN:</span> {booking.visaBooking.buyerGstin}</p>
                     )}
                   </div>
                 </div>

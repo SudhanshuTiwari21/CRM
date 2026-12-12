@@ -1,5 +1,5 @@
 import { format } from "date-fns";
-import type { AgencySettings, Booking, Customer, FlightBooking, HotelBooking, BusBooking } from "@prisma/client";
+import type { AgencySettings, Booking, Customer, FlightBooking, HotelBooking, BusBooking, VisaBooking } from "@prisma/client";
 import type { FlightSegment } from "@/types/booking";
 import {
   buildFullRoute,
@@ -224,6 +224,39 @@ export function buildBusConfirmedMessage(params: {
   ];
 
   return lines.join("\n");
+}
+
+export function buildVisaConfirmedMessage(params: {
+  agency: AgencySettings;
+  booking: Booking;
+  customer: Customer;
+  visa: VisaBooking;
+}) {
+  const { agency, booking, customer, visa } = params;
+  const applicants = visa.applicants as unknown as { firstName: string; lastName?: string }[];
+
+  return [
+    `*Dear ${firstName(customer.name)}*,`,
+    "",
+    `Thank you for choosing ${agency.companyName}. Your visa application is *booked* 👍`,
+    "",
+    `*Booking ID*: ${booking.publicRef}`,
+    "",
+    `*Destination*: ${visa.destinationCountry}`,
+    "",
+    `*Visa Type*: ${visa.visaType}`,
+    "",
+    `*Applicants*: ${applicants.map((p) => [p.firstName, p.lastName].filter(Boolean).join(" ")).join(", ") || "-"}`,
+    visa.applicationRef ? `*Application Ref*: ${visa.applicationRef}` : null,
+    "",
+    `*Amount*: ${formatInr(Number(booking.totalAmount))}`,
+    "",
+    "Your visa voucher and invoice have been sent to your email.",
+    "",
+    `Team ${agency.companyName}`,
+  ]
+    .filter((l) => l !== null)
+    .join("\n");
 }
 
 export function buildGenericConfirmedMessage(params: {

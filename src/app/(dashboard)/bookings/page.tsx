@@ -12,7 +12,7 @@ export default function BookingsPage() {
     <div>
       <Header
         title="Bookings"
-        description="Manage all flight, hotel, and bus bookings"
+        description="Manage all flight, hotel, bus, and visa bookings"
         actions={
           <Button asChild>
             <Link href="/bookings/new">

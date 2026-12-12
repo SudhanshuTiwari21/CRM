@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Clock, ChevronRight, AlertTriangle, Plane, Building2, Bus } from "lucide-react";
+import { Clock, ChevronRight, AlertTriangle, Plane, Building2, Bus, Stamp } from "lucide-react";
 import { StatusBadge } from "@/components/booking/status-badge";
 import { CHANNEL_LABELS, PRODUCT_LABELS } from "@/lib/constants";
 import { formatCurrency, formatDateTime } from "@/lib/utils";
@@ -23,10 +23,11 @@ interface ProcessingQueuePanelProps {
   total: number;
 }
 
-const productIcons = {
+const productIcons: Record<ProductType, typeof Plane> = {
   FLIGHT: Plane,
   HOTEL: Building2,
   BUS: Bus,
+  VISA: Stamp,
 };
 
 function hoursWaiting(createdAt: Date) {

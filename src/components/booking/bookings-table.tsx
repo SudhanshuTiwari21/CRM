@@ -284,6 +284,7 @@ export function BookingsTable() {
             <SelectItem value="FLIGHT">Flight</SelectItem>
             <SelectItem value="HOTEL">Hotel</SelectItem>
             <SelectItem value="BUS">Bus</SelectItem>
+            <SelectItem value="VISA">Visa</SelectItem>
           </SelectContent>
         </Select>
       </div>

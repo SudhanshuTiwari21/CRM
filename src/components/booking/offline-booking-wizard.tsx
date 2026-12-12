@@ -17,6 +17,8 @@ import { HotelBookingFields } from "@/components/booking/hotel-booking-fields";
 import { FlightBookingFields } from "@/components/booking/flight-booking-fields";
 import { FlightInvoiceFields } from "@/components/booking/flight-invoice-fields";
 import { HotelInvoiceFields } from "@/components/booking/hotel-invoice-fields";
+import { VisaBookingFields } from "@/components/booking/visa-booking-fields";
+import { VisaInvoiceFields } from "@/components/booking/visa-invoice-fields";
 import { TicketUploadPanel } from "@/components/booking/ticket-upload-panel";
 import { parseApiResponse } from "@/lib/parse-api-response";
 import { formatCompanyBillingName, formatCustomerName } from "@/lib/utils";
@@ -52,7 +54,7 @@ const baseCustomer = {
 
 const wizardSchema = z
   .object({
-  productType: z.enum(["FLIGHT", "HOTEL", "BUS"]),
+  productType: z.enum(["FLIGHT", "HOTEL", "BUS", "VISA"]),
   billingType: z.enum(["CASH", "LEDGER"]),
   cashBillTo: z.enum(["INDIVIDUAL", "COMPANY"]).optional(),
   ledgerBillTo: z.enum(["INDIVIDUAL", "COMPANY"]).optional(),
@@ -163,9 +165,51 @@ const wizardSchema = z
   arrivalAt: z.string().optional(),
   busPassengers: z.array(z.object({ name: z.string(), seat: z.string(), gender: z.string().optional() })).optional(),
   seats: z.array(z.object({ seatNumber: z.string() })).optional(),
+  // Visa
+  destinationCountry: z.string().optional(),
+  visaType: z.string().optional(),
+  entryType: z.string().optional(),
+  processingType: z.string().optional(),
+  visaNationality: z.string().optional(),
+  applicationRef: z.string().optional(),
+  visaNumber: z.string().optional(),
+  travelFrom: z.string().optional(),
+  travelTo: z.string().optional(),
+  appointmentDate: z.string().optional(),
+  stayDuration: z.string().optional(),
+  visaRemarks: z.string().optional(),
+  visaApplicants: z
+    .array(
+      z.object({
+        title: z.string().optional(),
+        firstName: z.string(),
+        lastName: z.string().optional(),
+        passportNumber: z.string().optional(),
+        dateOfBirth: z.string().optional(),
+        nationality: z.string().optional(),
+      })
+    )
+    .optional(),
   })
   .superRefine(refineOfflineBilling)
   .superRefine((data, ctx) => {
+    if (data.productType === "VISA") {
+      if (!data.destinationCountry?.trim()) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: "Destination country is required",
+          path: ["destinationCountry"],
+        });
+      }
+      const applicants = (data.visaApplicants || []).filter((a) => a.firstName?.trim());
+      if (!applicants.length) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: "At least one applicant first name is required",
+          path: ["visaApplicants"],
+        });
+      }
+    }
     if (data.productType !== "FLIGHT") return;
 
     const segResult = z.array(flightSegmentSchema).min(1, "At least one flight segment is required").safeParse(data.segments);
@@ -202,7 +246,7 @@ const wizardResolver: Resolver<WizardForm> = (values, context, options) => {
 export function OfflineBookingWizard() {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
-  const [productType, setProductType] = useState<"FLIGHT" | "HOTEL" | "BUS">("FLIGHT");
+  const [productType, setProductType] = useState<"FLIGHT" | "HOTEL" | "BUS" | "VISA">("FLIGHT");
 
   const form = useForm<WizardForm>({
     resolver: wizardResolver,
@@ -286,6 +330,28 @@ export function OfflineBookingWizard() {
       departureAt: "", arrivalAt: "",
       busPassengers: [{ name: "", seat: "" }],
       seats: [{ seatNumber: "" }],
+      destinationCountry: "",
+      visaType: "TOURIST",
+      entryType: "SINGLE",
+      processingType: "NORMAL",
+      visaNationality: "Indian",
+      applicationRef: "",
+      visaNumber: "",
+      travelFrom: "",
+      travelTo: "",
+      appointmentDate: "",
+      stayDuration: "",
+      visaRemarks: "",
+      visaApplicants: [
+        {
+          title: "Mr",
+          firstName: "",
+          lastName: "",
+          passportNumber: "",
+          dateOfBirth: "",
+          nationality: "Indian",
+        },
+      ],
     },
   });
 
@@ -293,9 +359,14 @@ export function OfflineBookingWizard() {
   const { fields: passengerFields, append: appendPassenger, remove: removePassenger } = useFieldArray({ control: form.control, name: "passengers" });
   const { fields: guestFields, append: appendGuest } = useFieldArray({ control: form.control, name: "guests" });
   const { fields: busPaxFields, append: appendBusPax } = useFieldArray({ control: form.control, name: "busPassengers" });
+  const {
+    fields: visaApplicantFields,
+    append: appendVisaApplicant,
+    remove: removeVisaApplicant,
+  } = useFieldArray({ control: form.control, name: "visaApplicants" });
 
   function applyTicketExtraction(result: ParsedTicketResult) {
-    const nextProduct = result.productType;
+    const nextProduct = result.productType as typeof productType;
     setProductType(nextProduct);
     form.setValue("productType", nextProduct);
 
@@ -453,8 +524,14 @@ export function OfflineBookingWizard() {
           throw new Error("Enter base fare and service charge for the flight invoice");
         }
       }
-      if (productType !== "FLIGHT" && data.totalAmount <= 0) {
+      if (productType === "VISA" && (data.baseFare ?? 0) + (data.serviceCharge ?? 0) <= 0 && data.totalAmount <= 0) {
+        throw new Error("Enter visa charges and service charge for the invoice");
+      }
+      if (productType !== "FLIGHT" && productType !== "VISA" && data.totalAmount <= 0) {
         throw new Error("Total amount must be greater than 0");
+      }
+      if (productType === "VISA" && data.totalAmount <= 0) {
+        throw new Error("Enter visa charges and service charge for the invoice");
       }
       const { title: _title, contactPerson, ...customerRest } = data.customer;
       const isCashCompany = data.billingType === "CASH" && data.cashBillTo === "COMPANY";
@@ -639,6 +716,51 @@ export function OfflineBookingWizard() {
             ? data.extraServicesReservationsEmail?.trim() || undefined
             : undefined,
         };
+      } else if (productType === "VISA") {
+        const applicants = (data.visaApplicants || [])
+          .filter((a) => a.firstName?.trim())
+          .map((a) => ({
+            title: a.title?.trim() || undefined,
+            firstName: a.firstName.trim(),
+            lastName: a.lastName?.trim() || undefined,
+            passportNumber: a.passportNumber?.trim() || undefined,
+            dateOfBirth: a.dateOfBirth?.trim() || undefined,
+            nationality: a.nationality?.trim() || data.visaNationality?.trim() || "Indian",
+          }));
+        if (!data.destinationCountry?.trim()) {
+          throw new Error("Destination country is required");
+        }
+        if (!applicants.length) {
+          throw new Error("At least one applicant is required");
+        }
+        payload = {
+          productType: "VISA",
+          channel: "OFFLINE",
+          ...billingPayload,
+          totalAmount: data.totalAmount,
+          internalNotes: data.internalNotes,
+          invoiceTaxType: data.invoiceTaxType || "NON_ITC",
+          buyerGstin: (data.buyerGstin || data.customer.gstin || "").trim() || undefined,
+          baseFare: data.baseFare ?? 0,
+          serviceCharge: data.serviceCharge ?? 0,
+          serviceChargeGstMode: data.serviceChargeGstMode === "INCLUSIVE" ? "INCLUSIVE" : "EXTRA",
+          discountAmount: data.discountAmount || undefined,
+          invoiceNarration: data.invoiceNarration?.trim() || undefined,
+          msmeNumber: data.msmeNumber?.trim() || undefined,
+          destinationCountry: data.destinationCountry.trim(),
+          visaType: data.visaType || "TOURIST",
+          entryType: data.entryType || "SINGLE",
+          processingType: data.processingType || "NORMAL",
+          nationality: data.visaNationality?.trim() || "Indian",
+          applicationRef: data.applicationRef?.trim() || undefined,
+          visaNumber: data.visaNumber?.trim() || undefined,
+          travelFrom: data.travelFrom?.trim() || undefined,
+          travelTo: data.travelTo?.trim() || undefined,
+          appointmentDate: data.appointmentDate?.trim() || undefined,
+          stayDuration: data.stayDuration?.trim() || undefined,
+          remarks: data.visaRemarks?.trim() || undefined,
+          applicants,
+        };
       } else {
         payload = {
           productType: "BUS",
@@ -687,13 +809,16 @@ export function OfflineBookingWizard() {
       noValidate
       className="space-y-6"
     >
-      <TicketUploadPanel productType={productType} onExtracted={applyTicketExtraction} />
+      {productType !== "VISA" && (
+        <TicketUploadPanel productType={productType} onExtracted={applyTicketExtraction} />
+      )}
 
       <Tabs value={productType} onValueChange={(v) => { setProductType(v as typeof productType); form.setValue("productType", v as typeof productType); }}>
         <TabsList>
           <TabsTrigger value="FLIGHT">Flight</TabsTrigger>
           <TabsTrigger value="HOTEL">Hotel</TabsTrigger>
           <TabsTrigger value="BUS">Bus</TabsTrigger>
+          <TabsTrigger value="VISA">Visa</TabsTrigger>
         </TabsList>
 
         <CustomerBillingSection form={form} />
@@ -758,6 +883,20 @@ export function OfflineBookingWizard() {
             </CardContent>
           </Card>
         </TabsContent>
+
+        <TabsContent value="VISA">
+          <Card>
+            <CardHeader><CardTitle className="text-base">Visa Details</CardTitle></CardHeader>
+            <CardContent>
+              <VisaBookingFields
+                form={form}
+                applicantFields={visaApplicantFields}
+                appendApplicant={appendVisaApplicant}
+                removeApplicant={removeVisaApplicant}
+              />
+            </CardContent>
+          </Card>
+        </TabsContent>
       </Tabs>
 
       <Card>
@@ -767,6 +906,8 @@ export function OfflineBookingWizard() {
             <FlightInvoiceFields form={form} />
           ) : productType === "HOTEL" ? (
             <HotelInvoiceFields form={form} />
+          ) : productType === "VISA" ? (
+            <VisaInvoiceFields form={form} />
           ) : (
             <div className="space-y-2">
               <Label>Total Amount (INR) *</Label>

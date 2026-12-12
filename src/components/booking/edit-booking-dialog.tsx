@@ -6,7 +6,7 @@ import { useForm, useFieldArray, type Resolver } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Building2, CreditCard, FileText, Pencil, Plane, Ticket } from "lucide-react";
 import { toast } from "sonner";
-import type { FlightBooking, HotelBooking } from "@prisma/client";
+import type { FlightBooking, HotelBooking, VisaBooking } from "@prisma/client";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -140,6 +140,7 @@ interface EditBookingDialogProps {
   totalAmount: number;
   flight?: FlightBooking | null;
   hotel?: HotelBooking | null;
+  visa?: VisaBooking | null;
 }
 
 function buildCustomerPayload(customer: CustomerEditFieldValues) {
@@ -167,6 +168,7 @@ function SimpleEditForm({
   internalNotes,
   totalAmount,
   flight,
+  visa,
   onClose,
 }: EditBookingDialogProps & { onClose: () => void }) {
   const router = useRouter();
@@ -188,6 +190,11 @@ function SimpleEditForm({
     baseFare: flight?.baseFare != null ? String(flight.baseFare) : "",
     serviceCharge: flight?.serviceCharge != null ? String(flight.serviceCharge) : "",
     discountAmount: flight?.discountAmount != null ? String(flight.discountAmount) : "",
+    destinationCountry: visa?.destinationCountry || "",
+    visaType: visa?.visaType || "TOURIST",
+    applicationRef: visa?.applicationRef || "",
+    visaNumber: visa?.visaNumber || "",
+    remarks: visa?.remarks || "",
   });
 
   async function handleSave() {
@@ -206,7 +213,14 @@ function SimpleEditForm({
         ...buildPaymentPayload(markAsPaid, paymentMethod),
       };
 
-      if (productType !== "FLIGHT") {
+      if (productType === "VISA") {
+        payload.destinationCountry = form.destinationCountry.trim() || undefined;
+        payload.visaType = form.visaType || undefined;
+        payload.applicationRef = form.applicationRef.trim() || undefined;
+        payload.visaNumber = form.visaNumber.trim() || undefined;
+        payload.remarks = form.remarks.trim() || undefined;
+        payload.totalAmount = Number(form.totalAmount);
+      } else if (productType !== "FLIGHT") {
         payload.totalAmount = Number(form.totalAmount);
       } else {
         payload.invoiceNarration = form.invoiceNarration;
@@ -328,6 +342,49 @@ function SimpleEditForm({
                   type="number"
                   value={form.totalAmount}
                   onChange={(e) => setForm({ ...form, totalAmount: e.target.value })}
+                />
+              </div>
+            </div>
+          </EditFormSection>
+        )}
+
+        {productType === "VISA" && (
+          <EditFormSection title="Visa Details">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="space-y-2">
+                <Label>Destination Country</Label>
+                <Input
+                  value={form.destinationCountry}
+                  onChange={(e) => setForm({ ...form, destinationCountry: e.target.value })}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label>Visa Type</Label>
+                <Input
+                  value={form.visaType}
+                  onChange={(e) => setForm({ ...form, visaType: e.target.value })}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label>Application Ref</Label>
+                <Input
+                  value={form.applicationRef}
+                  onChange={(e) => setForm({ ...form, applicationRef: e.target.value })}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label>Visa Number</Label>
+                <Input
+                  value={form.visaNumber}
+                  onChange={(e) => setForm({ ...form, visaNumber: e.target.value })}
+                />
+              </div>
+              <div className="space-y-2 sm:col-span-2">
+                <Label>Remarks</Label>
+                <Textarea
+                  value={form.remarks}
+                  onChange={(e) => setForm({ ...form, remarks: e.target.value })}
+                  rows={2}
                 />
               </div>
             </div>
@@ -700,6 +757,7 @@ export function EditBookingDialog({
   totalAmount,
   flight,
   hotel,
+  visa,
 }: EditBookingDialogProps) {
   const [open, setOpen] = useState(false);
   const isFlightEdit = productType === "FLIGHT" && flight;
@@ -795,6 +853,7 @@ export function EditBookingDialog({
               totalAmount={totalAmount}
               flight={flight}
               hotel={hotel}
+              visa={visa}
               onClose={() => setOpen(false)}
             />
           ) : null}
