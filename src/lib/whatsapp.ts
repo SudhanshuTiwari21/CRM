@@ -146,6 +146,61 @@ async function uploadWhatsAppPdf(
   return data.id;
 }
 
+type ApprovedTemplate = {
+  name: string;
+  language: string;
+  bodyParamCount: number;
+  hasDocumentHeader: boolean;
+};
+
+async function resolveApprovedTemplate(config: WhatsAppConfig): Promise<ApprovedTemplate | null> {
+  const phoneRes = await fetch(
+    `https://graph.facebook.com/${config.apiVersion}/${config.phoneNumberId}?fields=health_status`,
+    { headers: { Authorization: `Bearer ${config.accessToken}` } }
+  );
+  const phoneJson = (await phoneRes.json()) as {
+    health_status?: { entities?: { entity_type?: string; id?: string }[] };
+  };
+  const wabaId = phoneJson.health_status?.entities?.find((entity) => entity.entity_type === "WABA")?.id;
+  if (!wabaId) return null;
+
+  const templateRes = await fetch(
+    `https://graph.facebook.com/${config.apiVersion}/${wabaId}/message_templates?fields=name,status,language,category,components&limit=100`,
+    { headers: { Authorization: `Bearer ${config.accessToken}` } }
+  );
+  const templateJson = (await templateRes.json()) as {
+    data?: {
+      name?: string;
+      status?: string;
+      language?: string;
+      category?: string;
+      components?: { type?: string; format?: string; text?: string }[];
+    }[];
+  };
+
+  const approved = (templateJson.data || []).filter(
+    (template) => template.status === "APPROVED" && template.name && template.language
+  );
+  if (!approved.length) return null;
+
+  const preferredName = process.env.WHATSAPP_TEMPLATE_NAME?.trim() || "flight_booking_confirmed";
+  const chosen =
+    approved.find((template) => template.name === preferredName) ||
+    approved.find((template) => template.category === "UTILITY") ||
+    approved[0];
+
+  const body = chosen.components?.find((component) => component.type === "BODY")?.text || "";
+  const indexes = [...body.matchAll(/\{\{(\d+)\}\}/g)].map((match) => Number(match[1]));
+  const header = chosen.components?.find((component) => component.type === "HEADER");
+
+  return {
+    name: chosen.name || preferredName,
+    language: chosen.language || "en",
+    bodyParamCount: indexes.length ? Math.max(...indexes) : 0,
+    hasDocumentHeader: header?.format === "DOCUMENT",
+  };
+}
+
 function isLanguageMismatch(message?: string, code?: number) {
   const text = (message || "").toLowerCase();
   return (
@@ -212,19 +267,37 @@ export async function sendWhatsAppTemplate(params: {
   }
 
   try {
-    const mediaId = params.document
-      ? await uploadWhatsAppPdf(config, params.document.buffer, filename || "booking-document.pdf")
-      : null;
+    const resolved = await resolveApprovedTemplate(config);
+    const templateToSend = resolved?.name || templateName;
+    const bodyParams =
+      resolved && resolved.bodyParamCount > 0
+        ? params.bodyParams.slice(0, resolved.bodyParamCount)
+        : params.bodyParams;
+
+    await prisma.whatsAppLog.update({
+      where: { id: log.id },
+      data: {
+        body: formatTemplateLogBody(templateToSend, bodyParams, filename),
+      },
+    });
+
+    const mediaId =
+      params.document && (!resolved || resolved.hasDocumentHeader)
+        ? await uploadWhatsAppPdf(config, params.document.buffer, filename || "booking-document.pdf")
+        : null;
 
     const bodyComponent = {
       type: "body",
-      parameters: params.bodyParams.map((text) => ({ type: "text", text })),
+      parameters: bodyParams.map((text) => ({ type: "text", text })),
     };
 
     let lastError = "WhatsApp template send failed";
     let lastCode: number | undefined;
+    const languages = resolved?.language
+      ? [resolved.language, ...TEMPLATE_LANGUAGES.filter((language) => language !== resolved.language)]
+      : TEMPLATE_LANGUAGES;
 
-    for (const language of TEMPLATE_LANGUAGES) {
+    for (const language of languages) {
       const components: Record<string, unknown>[] = [];
       if (mediaId) {
         components.push({
@@ -245,7 +318,7 @@ export async function sendWhatsAppTemplate(params: {
         to,
         type: "template",
         template: {
-          name: templateName,
+          name: templateToSend,
           language: { code: language },
           components,
         },
@@ -257,7 +330,7 @@ export async function sendWhatsAppTemplate(params: {
         result = await postTemplateMessage(config, {
           ...payload,
           template: {
-            name: templateName,
+            name: templateToSend,
             language: { code: language },
             components: [bodyComponent],
           },
