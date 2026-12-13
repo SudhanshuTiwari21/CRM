@@ -21,6 +21,17 @@ export async function GET() {
     const phone = config.phoneNumberId
       ? await graphGet(version, token, `${config.phoneNumberId}?fields=id,display_phone_number,verified_name,status`)
       : null;
+    const debugRes = await fetch(
+      `https://graph.facebook.com/${version}/debug_token?input_token=${encodeURIComponent(token)}`,
+      { headers: { Authorization: `Bearer ${token}` } }
+    );
+    const debugJson = (await debugRes.json()) as {
+      data?: {
+        app_id?: string;
+        granular_scopes?: { scope?: string; target_ids?: string[] }[];
+        scopes?: string[];
+      };
+    };
     const me = await graphGet(version, token, "me?fields=id,name");
     const businesses = await graphGet(version, token, "me/businesses?fields=id,name");
 
@@ -39,6 +50,12 @@ export async function GET() {
       businessesStatus: businesses.status,
       businessesError: businesses.data?.error?.message ?? null,
       businessCount: businessIds.length,
+      scopes: debugJson.data?.scopes || [],
+      granular: (debugJson.data?.granular_scopes || []).map((scope) => ({
+        scope: scope.scope,
+        targetCount: scope.target_ids?.length || 0,
+        targets: scope.target_ids || [],
+      })),
     };
 
     for (const businessId of businessIds) {
