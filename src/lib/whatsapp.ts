@@ -1,7 +1,18 @@
 import { prisma } from "@/lib/db";
 import { getAgencySettings } from "@/lib/brand-context";
 import type { EmailStatus } from "@prisma/client";
-import { getWhatsAppConfig } from "@/lib/whatsapp-config";
+import { getWhatsAppConfig, type WhatsAppConfig } from "@/lib/whatsapp-config";
+import { formatTemplateLogBody } from "@/lib/whatsapp-messages";
+
+export const WHATSAPP_BOOKING_TEMPLATE =
+  process.env.WHATSAPP_TEMPLATE_NAME?.trim() || "flight_booking_confirmed";
+
+const TEMPLATE_LANGUAGES = [
+  process.env.WHATSAPP_TEMPLATE_LANGUAGE?.trim(),
+  "en",
+  "en_US",
+  "en_GB",
+].filter((value, index, all): value is string => Boolean(value) && all.indexOf(value) === index);
 
 /** Normalize to WhatsApp Cloud API format: country code + number, no + or spaces. */
 export function normalizeWhatsAppPhone(phone: string, defaultCountryCode = "91") {
@@ -32,11 +43,7 @@ export async function sendWhatsAppText(params: {
   });
 
   if (!config.configured) {
-    const parts: string[] = [];
-    if (!config.enabled) parts.push("enable WhatsApp in Settings");
-    if (!config.accessToken) parts.push("set WHATSAPP_ACCESS_TOKEN in env");
-    if (!config.phoneNumberId) parts.push("set Phone Number ID in Settings or env");
-    const message = `WhatsApp not configured (${parts.join(", ") || "missing settings"}).`;
+    const message = missingConfigMessage(config);
     await prisma.whatsAppLog.update({
       where: { id: log.id },
       data: { status: "FAILED" as EmailStatus, error: message },
@@ -61,10 +68,7 @@ export async function sendWhatsAppText(params: {
       }),
     });
 
-    const data = (await res.json()) as {
-      error?: { message?: string; code?: number; error_subcode?: number };
-      messages?: { id: string }[];
-    };
+    const data = (await res.json()) as GraphMessageResponse;
 
     if (!res.ok) {
       const errMsg = formatWhatsAppApiError(data.error?.message, data.error?.code, to);
@@ -91,6 +95,201 @@ export async function sendWhatsAppText(params: {
   }
 }
 
+type GraphMessageResponse = {
+  error?: { message?: string; code?: number; error_subcode?: number };
+  messages?: { id: string }[];
+  id?: string;
+};
+
+function missingConfigMessage(config: WhatsAppConfig) {
+  const parts: string[] = [];
+  if (!config.enabled) parts.push("enable WhatsApp in Settings");
+  if (!config.accessToken) parts.push("set WHATSAPP_ACCESS_TOKEN in env");
+  if (!config.phoneNumberId) parts.push("set Phone Number ID in Settings or env");
+  return `WhatsApp not configured (${parts.join(", ") || "missing settings"}).`;
+}
+
+function pdfFilename(filename: string) {
+  const cleaned = filename.replace(/[^\w.\- ]+/g, "_").trim() || "booking-document.pdf";
+  return cleaned.toLowerCase().endsWith(".pdf") ? cleaned : `${cleaned}.pdf`;
+}
+
+async function uploadWhatsAppPdf(
+  config: WhatsAppConfig,
+  buffer: Buffer,
+  filename: string
+) {
+  const form = new FormData();
+  form.append("messaging_product", "whatsapp");
+  form.append("type", "application/pdf");
+  form.append(
+    "file",
+    new Blob([new Uint8Array(buffer)], { type: "application/pdf" }),
+    pdfFilename(filename)
+  );
+
+  const res = await fetch(
+    `https://graph.facebook.com/${config.apiVersion}/${config.phoneNumberId}/media`,
+    {
+      method: "POST",
+      headers: { Authorization: `Bearer ${config.accessToken}` },
+      body: form,
+    }
+  );
+  const data = (await res.json()) as { id?: string; error?: { message?: string; code?: number } };
+  if (!res.ok || !data.id) {
+    throw new Error(formatWhatsAppApiError(data.error?.message, data.error?.code));
+  }
+  return data.id;
+}
+
+function isLanguageMismatch(message?: string, code?: number) {
+  const text = (message || "").toLowerCase();
+  return (
+    code === 132001 ||
+    text.includes("does not exist in the translation") ||
+    text.includes("template name does not exist")
+  );
+}
+
+function isUnexpectedHeader(message?: string) {
+  const text = (message || "").toLowerCase();
+  return text.includes("header") && (text.includes("not") || text.includes("unexpected") || text.includes("parameter"));
+}
+
+async function postTemplateMessage(
+  config: WhatsAppConfig,
+  payload: Record<string, unknown>
+) {
+  const res = await fetch(
+    `https://graph.facebook.com/${config.apiVersion}/${config.phoneNumberId}/messages`,
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${config.accessToken}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(payload),
+    }
+  );
+  const data = (await res.json()) as GraphMessageResponse;
+  return { ok: res.ok, data };
+}
+
+export async function sendWhatsAppTemplate(params: {
+  to: string;
+  bodyParams: string[];
+  bookingId?: string;
+  template?: string;
+  templateName?: string;
+  document?: { buffer: Buffer; filename: string };
+}) {
+  const config = await getWhatsAppConfig();
+  const to = normalizeWhatsAppPhone(params.to);
+  const templateName = params.templateName || WHATSAPP_BOOKING_TEMPLATE;
+  const filename = params.document ? pdfFilename(params.document.filename) : undefined;
+
+  const log = await prisma.whatsAppLog.create({
+    data: {
+      bookingId: params.bookingId,
+      to,
+      template: params.template || templateName,
+      body: formatTemplateLogBody(templateName, params.bodyParams, filename),
+      status: "PENDING",
+    },
+  });
+
+  if (!config.configured) {
+    const message = missingConfigMessage(config);
+    await prisma.whatsAppLog.update({
+      where: { id: log.id },
+      data: { status: "FAILED" as EmailStatus, error: message },
+    });
+    return { success: false, whatsappLogId: log.id, error: message, skipped: true };
+  }
+
+  try {
+    const mediaId = params.document
+      ? await uploadWhatsAppPdf(config, params.document.buffer, filename || "booking-document.pdf")
+      : null;
+
+    const bodyComponent = {
+      type: "body",
+      parameters: params.bodyParams.map((text) => ({ type: "text", text })),
+    };
+
+    let lastError = "WhatsApp template send failed";
+    let lastCode: number | undefined;
+
+    for (const language of TEMPLATE_LANGUAGES) {
+      const components: Record<string, unknown>[] = [];
+      if (mediaId) {
+        components.push({
+          type: "header",
+          parameters: [
+            {
+              type: "document",
+              document: { id: mediaId, filename: filename || "booking-document.pdf" },
+            },
+          ],
+        });
+      }
+      components.push(bodyComponent);
+
+      const payload = {
+        messaging_product: "whatsapp",
+        recipient_type: "individual",
+        to,
+        type: "template",
+        template: {
+          name: templateName,
+          language: { code: language },
+          components,
+        },
+      };
+
+      let result = await postTemplateMessage(config, payload);
+
+      if (!result.ok && mediaId && isUnexpectedHeader(result.data.error?.message)) {
+        result = await postTemplateMessage(config, {
+          ...payload,
+          template: {
+            name: templateName,
+            language: { code: language },
+            components: [bodyComponent],
+          },
+        });
+      }
+
+      if (result.ok) {
+        await prisma.whatsAppLog.update({
+          where: { id: log.id },
+          data: { status: "SENT", sentAt: new Date() },
+        });
+        return { success: true, whatsappLogId: log.id, messageId: result.data.messages?.[0]?.id };
+      }
+
+      lastError = result.data.error?.message || lastError;
+      lastCode = result.data.error?.code;
+      if (!isLanguageMismatch(lastError, lastCode)) break;
+    }
+
+    const errMsg = formatWhatsAppApiError(lastError, lastCode, to);
+    await prisma.whatsAppLog.update({
+      where: { id: log.id },
+      data: { status: "FAILED", error: errMsg },
+    });
+    return { success: false, whatsappLogId: log.id, error: errMsg };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Unknown error";
+    await prisma.whatsAppLog.update({
+      where: { id: log.id },
+      data: { status: "FAILED", error: message },
+    });
+    return { success: false, whatsappLogId: log.id, error: message };
+  }
+}
+
 function formatWhatsAppApiError(message?: string, code?: number, to?: string) {
   const base = message || `WhatsApp API error (${code ?? "unknown"})`;
   if (base.includes("not in allowed list") || code === 131030) {
@@ -105,13 +304,46 @@ function formatWhatsAppApiError(message?: string, code?: number, to?: string) {
   return base;
 }
 
-export async function sendTestWhatsApp(to: string) {
-  const agency = await getAgencySettings();
-  const companyName = agency?.companyName || "Book to Roam";
+function sampleTemplatePdf() {
+  const content = `%PDF-1.1
+1 0 obj<< /Type /Catalog /Pages 2 0 R >>endobj
+2 0 obj<< /Type /Pages /Kids [3 0 R] /Count 1 >>endobj
+3 0 obj<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 144] /Contents 4 0 R >>endobj
+4 0 obj<< /Length 44 >>stream
+BT /F1 12 Tf 20 80 Td (Book to Roam) Tj ET
+endstream
+endobj
+xref
+0 5
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000115 00000 n 
+0000000194 00000 n 
+trailer<< /Size 5 /Root 1 0 R >>
+startxref
+287
+%%EOF`;
+  return Buffer.from(content);
+}
 
-  return sendWhatsAppText({
+export async function sendTestWhatsApp(to: string) {
+  return sendWhatsAppTemplate({
     to,
     template: "test",
-    body: `*${companyName}* - WhatsApp integration test successful ✅\n\nBooking confirmation messages will be sent here alongside email.`,
+    bodyParams: [
+      "Rahul",
+      "FB-2026-000100",
+      "ABC123",
+      "IndiGo",
+      "CCU-DEL",
+      "25-Dec-2026",
+      "2",
+      "Rs. 12,500",
+    ],
+    document: {
+      buffer: sampleTemplatePdf(),
+      filename: "whatsapp-template-sample-ticket.pdf",
+    },
   });
 }

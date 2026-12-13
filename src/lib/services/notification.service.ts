@@ -2,20 +2,23 @@ import { prisma } from "@/lib/db";
 import { getAgencySettings } from "@/lib/brand-context";
 import { getEmailLogoInlineAttachment } from "@/lib/email-logo";
 import { sendTemplatedEmail, getEmailAttachments } from "@/lib/mailer";
-import { generateBookingDocuments, getBookingDocumentPaths } from "./document.service";
+import {
+  generateBookingDocuments,
+  getBookingDocumentPaths,
+  readDocumentBuffer,
+} from "./document.service";
 import { getBookingCustomerContact } from "@/lib/cash-customer";
-import { sendWhatsAppText } from "@/lib/whatsapp";
+import { sendWhatsAppTemplate, WHATSAPP_BOOKING_TEMPLATE } from "@/lib/whatsapp";
 import {
   buildHotelConfirmedEmailHtml,
 } from "@/lib/booking-email-html";
 import { buildItineraryVoucherEmailHtml, buildTripcomConfirmedEmailHtml } from "@/lib/tripcom-itinerary-email-html";
 import {
-  buildBusConfirmedMessage,
-  buildFlightConfirmedMessage,
-  buildFlightItineraryMessage,
-  buildGenericConfirmedMessage,
-  buildHotelConfirmedMessage,
-  buildVisaConfirmedMessage,
+  buildBusTemplateParams,
+  buildFlightTemplateParams,
+  buildGenericTemplateParams,
+  buildHotelTemplateParams,
+  buildVisaTemplateParams,
 } from "@/lib/whatsapp-messages";
 
 async function sendBookingEmail(
@@ -114,9 +117,51 @@ async function sendBookingEmail(
   });
 }
 
-async function sendBookingWhatsApp(
+async function loadBookingWhatsAppDocument(bookingId: string, productType: string, userId?: string) {
+  const preferredType =
+    productType === "FLIGHT" || productType === "BUS" ? "TICKET" : "VOUCHER";
+
+  let doc =
+    (await prisma.document.findFirst({
+      where: { bookingId, type: preferredType },
+      orderBy: { generatedAt: "desc" },
+    })) ||
+    (await prisma.document.findFirst({
+      where: { bookingId, type: "INVOICE" },
+      orderBy: { generatedAt: "desc" },
+    }));
+
+  if (!doc) {
+    await generateBookingDocuments(bookingId, userId);
+    doc =
+      (await prisma.document.findFirst({
+        where: { bookingId, type: preferredType },
+        orderBy: { generatedAt: "desc" },
+      })) ||
+      (await prisma.document.findFirst({
+        where: { bookingId, type: "INVOICE" },
+        orderBy: { generatedAt: "desc" },
+      }));
+  }
+
+  if (!doc) return null;
+
+  const buffer = await readDocumentBuffer(doc, { userId });
+  const refreshed = await prisma.document.findFirst({
+    where: { bookingId, type: doc.type },
+    orderBy: { generatedAt: "desc" },
+  });
+
+  return {
+    buffer,
+    filename: refreshed?.fileName || doc.fileName,
+  };
+}
+
+export async function sendBookingWhatsApp(
   bookingId: string,
-  mode: "confirmed" | "itinerary" = "confirmed"
+  mode: "confirmed" | "itinerary" = "confirmed",
+  userId?: string
 ) {
   const booking = await prisma.booking.findUnique({
     where: { id: bookingId },
@@ -144,57 +189,56 @@ async function sendBookingWhatsApp(
     return { success: false, skipped: true, error: "Agency settings not found" };
   }
 
-  let body: string;
   const customerForMsg = { ...booking.customer, ...contact };
+  let bodyParams: string[];
   if (booking.productType === "HOTEL" && booking.hotelBooking) {
-    body = buildHotelConfirmedMessage({
-      agency,
+    bodyParams = buildHotelTemplateParams({
       booking,
       customer: customerForMsg,
       hotel: booking.hotelBooking,
     });
   } else if (booking.productType === "FLIGHT" && booking.flightBooking) {
-    body =
-      mode === "itinerary"
-        ? buildFlightItineraryMessage({
-            agency,
-            booking,
-            customer: customerForMsg,
-            flight: booking.flightBooking,
-          })
-        : buildFlightConfirmedMessage({
-            agency,
-            booking,
-            customer: customerForMsg,
-            flight: booking.flightBooking,
-          });
+    bodyParams = buildFlightTemplateParams({
+      booking,
+      customer: customerForMsg,
+      flight: booking.flightBooking,
+      itinerary: mode === "itinerary",
+    });
   } else if (booking.productType === "BUS" && booking.busBooking) {
-    body = buildBusConfirmedMessage({
-      agency,
+    bodyParams = buildBusTemplateParams({
       booking,
       customer: customerForMsg,
       bus: booking.busBooking,
     });
   } else if (booking.productType === "VISA" && booking.visaBooking) {
-    body = buildVisaConfirmedMessage({
-      agency,
+    bodyParams = buildVisaTemplateParams({
       booking,
       customer: customerForMsg,
       visa: booking.visaBooking,
     });
   } else {
-    body = buildGenericConfirmedMessage({
-      agency,
+    bodyParams = buildGenericTemplateParams({
       booking,
       customer: customerForMsg,
     });
   }
 
-  return sendWhatsAppText({
+  const document = await loadBookingWhatsAppDocument(bookingId, booking.productType, userId);
+  if (!document) {
+    return {
+      success: false,
+      skipped: true,
+      error: "Booking voucher PDF was not available for WhatsApp.",
+    };
+  }
+
+  return sendWhatsAppTemplate({
     to: contact.phone,
-    body,
+    bodyParams,
     bookingId,
     template: mode === "itinerary" ? "itinerary_voucher" : "booking_confirmed",
+    templateName: WHATSAPP_BOOKING_TEMPLATE,
+    document,
   });
 }
 
@@ -212,9 +256,9 @@ export async function sendBookingNotifications(
     | undefined;
 
   if (templateKey === "booking_confirmed") {
-    whatsappResult = await sendBookingWhatsApp(bookingId, "confirmed");
+    whatsappResult = await sendBookingWhatsApp(bookingId, "confirmed", options?.userId);
   } else if (templateKey === "itinerary_voucher") {
-    whatsappResult = await sendBookingWhatsApp(bookingId, "itinerary");
+    whatsappResult = await sendBookingWhatsApp(bookingId, "itinerary", options?.userId);
   } else {
     whatsappResult = { skipped: true, reason: "WhatsApp is only sent for flight vouchers and confirmed bookings." };
   }

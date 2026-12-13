@@ -113,7 +113,7 @@ export function WhatsAppSettings({
           WhatsApp Cloud API
         </CardTitle>
         <CardDescription>
-          Sends booking confirmation messages in parallel with email. Uses Meta WhatsApp Business Cloud API.
+          Sends the approved booking template with the voucher or ticket PDF, alongside email. Uses Meta WhatsApp Business Cloud API.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-6">
@@ -174,8 +174,8 @@ export function WhatsAppSettings({
             Vercel - never expose in the browser. Get it from Meta Business → WhatsApp → API Setup.
           </p>
           <p>
-            For production outbound messages, Meta may require an approved message template if the customer
-            has not messaged you in the last 24 hours.
+            Booking messages use the approved template flight_booking_confirmed with variables for name,
+            booking ID, PNR, airline, route, travel date, passengers, and amount, plus the voucher or ticket PDF.
           </p>
         </div>
 

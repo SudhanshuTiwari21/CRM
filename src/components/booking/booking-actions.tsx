@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Loader2, Mail, FileText } from "lucide-react";
+import { Loader2, Mail, FileText, MessageCircle } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import type { BookingStatus } from "@prisma/client";
@@ -16,17 +16,25 @@ export function BookingActions({ bookingId, status }: BookingActionsProps) {
   const router = useRouter();
   const [loading, setLoading] = useState<string | null>(null);
 
-  async function handleAction(action: "resend" | "regenerate") {
+  async function handleAction(action: "resend" | "regenerate" | "whatsapp") {
     setLoading(action);
     try {
       const endpoint =
         action === "resend"
           ? `/api/crm/bookings/${bookingId}/resend-email`
-          : `/api/crm/bookings/${bookingId}/regenerate-docs`;
+          : action === "whatsapp"
+            ? `/api/crm/bookings/${bookingId}/resend-whatsapp`
+            : `/api/crm/bookings/${bookingId}/regenerate-docs`;
 
       const res = await fetch(endpoint, { method: "POST" });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error);
+
+      if (action === "whatsapp") {
+        toast.success("WhatsApp message resent with the voucher");
+        router.refresh();
+        return;
+      }
 
       if (action === "resend") {
         const email = data.email as { success?: boolean; skipped?: boolean; error?: string } | undefined;
@@ -73,6 +81,19 @@ export function BookingActions({ bookingId, status }: BookingActionsProps) {
       >
         {loading === "resend" ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Mail className="mr-2 h-4 w-4" />}
         {resendLabel}
+      </Button>
+      <Button
+        variant="outline"
+        size="sm"
+        disabled={!!loading}
+        onClick={() => handleAction("whatsapp")}
+      >
+        {loading === "whatsapp" ? (
+          <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+        ) : (
+          <MessageCircle className="mr-2 h-4 w-4" />
+        )}
+        Resend WhatsApp
       </Button>
       {["CONFIRMED", "TICKET_SENT"].includes(status) && (
         <Button

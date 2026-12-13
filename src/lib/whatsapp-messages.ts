@@ -16,6 +16,162 @@ function firstName(name: string) {
   return part || "Guest";
 }
 
+const NAME_TITLES = new Set(["mr", "mrs", "ms", "miss", "dr", "mx", "m/s"]);
+
+/** Name for approved template variable {{1}}. Titles such as Mr are skipped. */
+export function whatsappTemplateGuestName(name: string) {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (!parts.length) return "Guest";
+  const title = parts[0].replace(/\./g, "").toLowerCase();
+  if (title === "m/s" && parts.length > 1) return parts.slice(1).join(" ");
+  if (NAME_TITLES.has(title) && parts[1]) return parts[1];
+  return parts[0];
+}
+
+export function whatsappTemplateValue(value: string | number | null | undefined) {
+  const text = String(value ?? "")
+    .replace(/[\r\n\t]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  return text || "-";
+}
+
+function templateDate(date: Date | string) {
+  const d = typeof date === "string" ? new Date(date) : date;
+  if (Number.isNaN(d.getTime())) return "-";
+  return format(d, "dd-MMM-yyyy");
+}
+
+function templateAmount(amount: number) {
+  return `Rs. ${amount.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
+}
+
+function flightRoute(segments: FlightSegment[], tripType?: string | null) {
+  return buildSector(segments, tripType) || buildFullRoute(segments) || "-";
+}
+
+function flightTravelDate(segments: FlightSegment[]) {
+  const first = segments[0];
+  if (!first?.departureAt) return "-";
+  return templateDate(first.departureAt);
+}
+
+/** Body variables {{1}}..{{8}} for the approved flight_booking_confirmed template. */
+export function buildFlightTemplateParams(params: {
+  booking: Booking;
+  customer: Customer;
+  flight: FlightBooking;
+  itinerary?: boolean;
+}) {
+  const { booking, customer, flight } = params;
+  const segments = flight.segments as unknown as FlightSegment[];
+  const passengers = flight.passengers as unknown as { firstName: string; lastName: string }[];
+  const pnr = params.itinerary
+    ? "Pending"
+    : [booking.pnr, flight.secondaryPnr].filter(Boolean).join(" / ") || "Pending";
+
+  return [
+    whatsappTemplateGuestName(customer.name),
+    booking.publicRef,
+    pnr,
+    flight.airline || "-",
+    flightRoute(segments, flight.tripType),
+    flightTravelDate(segments),
+    String(passengers.length || 1),
+    templateAmount(Number(booking.totalAmount)),
+  ].map(whatsappTemplateValue);
+}
+
+export function buildHotelTemplateParams(params: {
+  booking: Booking;
+  customer: Customer;
+  hotel: HotelBooking;
+}) {
+  const { booking, customer, hotel } = params;
+  const guests = Array.isArray(hotel.guests) ? hotel.guests.length : hotel.adultsCount + hotel.childrenCount;
+  return [
+    whatsappTemplateGuestName(customer.name),
+    booking.publicRef,
+    hotel.confirmationNo || booking.pnr || "Pending",
+    hotel.propertyName,
+    hotel.city || hotel.propertyAddress,
+    templateDate(hotel.checkIn),
+    String(guests || 1),
+    templateAmount(Number(booking.totalAmount)),
+  ].map(whatsappTemplateValue);
+}
+
+export function buildBusTemplateParams(params: {
+  booking: Booking;
+  customer: Customer;
+  bus: BusBooking;
+}) {
+  const { booking, customer, bus } = params;
+  const passengers = Array.isArray(bus.passengers) ? bus.passengers.length : 1;
+  return [
+    whatsappTemplateGuestName(customer.name),
+    booking.publicRef,
+    booking.pnr || "Pending",
+    bus.operator,
+    bus.route,
+    templateDate(bus.departureAt),
+    String(passengers || 1),
+    templateAmount(Number(booking.totalAmount)),
+  ].map(whatsappTemplateValue);
+}
+
+export function buildVisaTemplateParams(params: {
+  booking: Booking;
+  customer: Customer;
+  visa: VisaBooking;
+}) {
+  const { booking, customer, visa } = params;
+  const applicants = Array.isArray(visa.applicants) ? visa.applicants.length : 1;
+  return [
+    whatsappTemplateGuestName(customer.name),
+    booking.publicRef,
+    visa.applicationRef || booking.pnr || "Pending",
+    visa.destinationCountry,
+    visa.visaType,
+    visa.travelFrom ? templateDate(visa.travelFrom) : "-",
+    String(applicants || 1),
+    templateAmount(Number(booking.totalAmount)),
+  ].map(whatsappTemplateValue);
+}
+
+export function buildGenericTemplateParams(params: {
+  booking: Booking;
+  customer: Customer;
+}) {
+  const { booking, customer } = params;
+  return [
+    whatsappTemplateGuestName(customer.name),
+    booking.publicRef,
+    booking.pnr || "Pending",
+    booking.productType,
+    "-",
+    templateDate(booking.createdAt),
+    "1",
+    templateAmount(Number(booking.totalAmount)),
+  ].map(whatsappTemplateValue);
+}
+
+export function formatTemplateLogBody(templateName: string, values: string[], filename?: string) {
+  const lines = [
+    `Template: ${templateName}`,
+    filename ? `Document: ${filename}` : null,
+    `Dear ${values[0]},`,
+    `Booking ID: ${values[1]}`,
+    `PNR: ${values[2]}`,
+    `Airline: ${values[3]}`,
+    `Route: ${values[4]}`,
+    `Travel Date: ${values[5]}`,
+    `Passengers: ${values[6]}`,
+    `Amount: ${values[7]}`,
+  ];
+  return lines.filter((line) => line !== null).join("\n");
+}
+
 function formatWhatsAppDate(date: Date | string) {
   const d = typeof date === "string" ? new Date(date) : date;
   return format(d, "dd-MMM-yyyy, EEEE");

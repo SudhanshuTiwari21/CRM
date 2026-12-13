@@ -1160,6 +1160,44 @@ export async function sendItineraryWithPnr(
   });
 }
 
+export async function resendBookingWhatsApp(bookingId: string, userId: string) {
+  const booking = await prisma.booking.findUnique({
+    where: { id: bookingId },
+    select: { id: true, status: true, pnr: true, productType: true },
+  });
+  if (!booking) throw new Error("Booking not found");
+
+  await generateBookingDocuments(bookingId, userId);
+
+  const mode =
+    ["CONFIRMED", "TICKET_SENT"].includes(booking.status) || booking.pnr
+      ? "confirmed"
+      : "itinerary";
+
+  const { sendBookingWhatsApp } = await import("./notification.service");
+  const result = await sendBookingWhatsApp(bookingId, mode, userId);
+
+  await logActivity({
+    bookingId,
+    userId,
+    action: "WHATSAPP_RESENT",
+    details: {
+      mode,
+      success: Boolean(result && "success" in result ? result.success : false),
+      error: result && "error" in result ? result.error : undefined,
+    },
+  });
+
+  if (result && "skipped" in result && result.skipped) {
+    throw new Error(result.error || "WhatsApp was not sent");
+  }
+  if (!result || result.success === false) {
+    throw new Error(result?.error || "Failed to send WhatsApp message");
+  }
+
+  return result;
+}
+
 export async function resendBookingEmail(bookingId: string, userId: string) {
   const booking = await prisma.booking.findUnique({
     where: { id: bookingId },
