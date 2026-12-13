@@ -284,6 +284,41 @@ export async function GET() {
       token,
       "1803544140705532?fields=id,name,status,language,category,components,quality_score"
     );
+    const ownerProbe = await graphGet(
+      version,
+      token,
+      "1803544140705532?fields=id,name,status,whatsapp_business_account,waba_id,account_id"
+    );
+    probes.bookingConfirmationOwner = {
+      status: ownerProbe.status,
+      error: ownerProbe.data?.error?.message ?? null,
+      keys: ownerProbe.data ? Object.keys(ownerProbe.data) : [],
+      data: ownerProbe.data?.error ? null : ownerProbe.data,
+    };
+
+    if (wabaId) {
+      const named = await graphGet(
+        version,
+        token,
+        `${wabaId}/message_templates?name=booking_confirmation&fields=id,name,status,language,category,components`
+      );
+      probes.namedOnSendingAccount = {
+        status: named.status,
+        error: named.data?.error?.message ?? null,
+        data: named.data?.data ?? null,
+      };
+      const phones = await graphGet(
+        version,
+        token,
+        `${wabaId}/phone_numbers?fields=id,display_phone_number,verified_name,status`
+      );
+      probes.sendingPhones = {
+        status: phones.status,
+        error: phones.data?.error?.message ?? null,
+        data: phones.data?.data ?? null,
+      };
+    }
+
     probes.bookingConfirmation = {
       status: byId.status,
       error: byId.data?.error?.message ?? null,
