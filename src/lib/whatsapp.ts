@@ -12,6 +12,9 @@ const TEMPLATE_LANGUAGES = [
   "en",
   "en_US",
   "en_GB",
+  "en_IN",
+  "en_AU",
+  "en_CA",
 ].filter((value, index, all): value is string => Boolean(value) && all.indexOf(value) === index);
 
 /** Normalize to WhatsApp Cloud API format: country code + number, no + or spaces. */
