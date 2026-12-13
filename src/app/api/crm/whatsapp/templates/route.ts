@@ -10,6 +10,99 @@ async function graphGet(version: string, token: string, path: string) {
   return { status: res.status, data };
 }
 
+function samplePdf() {
+  return Buffer.from(`%PDF-1.1
+1 0 obj<< /Type /Catalog /Pages 2 0 R >>endobj
+2 0 obj<< /Type /Pages /Kids [3 0 R] /Count 1 >>endobj
+3 0 obj<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 144] >>endobj
+xref
+0 4
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000115 00000 n 
+trailer<< /Size 4 /Root 1 0 R >>
+startxref
+186
+%%EOF`);
+}
+
+export async function POST() {
+  try {
+    await requireAdmin();
+    const config = await getWhatsAppConfig();
+    if (!config.accessToken || !config.phoneNumberId) {
+      return jsonError("WhatsApp is not configured", 400);
+    }
+
+    const version = config.apiVersion;
+    const token = config.accessToken;
+    const phone = await graphGet(version, token, `${config.phoneNumberId}?fields=health_status`);
+    const wabaId = phone.data?.health_status?.entities?.find(
+      (entity: { entity_type?: string; id?: string }) => entity.entity_type === "WABA"
+    )?.id;
+    const appId = phone.data?.health_status?.entities?.find(
+      (entity: { entity_type?: string; id?: string }) => entity.entity_type === "APP"
+    )?.id;
+    if (!wabaId || !appId) return jsonError("WhatsApp business account was not found", 400);
+
+    const pdf = samplePdf();
+    const sessionRes = await fetch(
+      `https://graph.facebook.com/${version}/${appId}/uploads?file_length=${pdf.length}&file_type=application/pdf`,
+      { method: "POST", headers: { Authorization: `Bearer ${token}` } }
+    );
+    const session = (await sessionRes.json()) as { id?: string; error?: { message?: string } };
+    if (!session.id) {
+      return jsonOk({ step: "upload-session", status: sessionRes.status, error: session.error?.message || session });
+    }
+
+    const uploadRes = await fetch(`https://graph.facebook.com/${version}/${session.id}`, {
+      method: "POST",
+      headers: {
+        Authorization: `OAuth ${token}`,
+        file_offset: "0",
+        "Content-Type": "application/pdf",
+      },
+      body: pdf,
+    });
+    const uploaded = (await uploadRes.json()) as { h?: string; error?: { message?: string } };
+    if (!uploaded.h) {
+      return jsonOk({ step: "upload", status: uploadRes.status, error: uploaded.error?.message || uploaded });
+    }
+
+    const createRes = await fetch(`https://graph.facebook.com/${version}/${wabaId}/message_templates`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        name: "flight_booking_confirmed",
+        language: "en",
+        category: "UTILITY",
+        components: [
+          {
+            type: "HEADER",
+            format: "DOCUMENT",
+            example: { header_handle: [uploaded.h] },
+          },
+          {
+            type: "BODY",
+            text: "Dear {{1}},\n\nYour flight booking with Book to Roam is confirmed.\n\nBooking ID: {{2}}\nPNR: {{3}}\nAirline: {{4}}\nRoute: {{5}}\nTravel Date: {{6}}\nPassengers: {{7}}\nAmount: {{8}}\n\nYour e-ticket and invoice have been sent to your email.\n\nTeam Book to Roam",
+            example: {
+              body_text: [["Rahul", "FB-2026-000100", "ABC123", "IndiGo", "CCU-DEL", "25-Dec-2026", "2", "Rs. 12,500"]],
+            },
+          },
+        ],
+      }),
+    });
+    const created = await createRes.json();
+    return jsonOk({ step: "create", status: createRes.status, created });
+  } catch (error) {
+    return handleApiError(error);
+  }
+}
+
 export async function GET() {
   try {
     await requireAdmin();

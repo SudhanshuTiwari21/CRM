@@ -179,7 +179,11 @@ async function resolveApprovedTemplate(config: WhatsAppConfig): Promise<Approved
   };
 
   const approved = (templateJson.data || []).filter(
-    (template) => template.status === "APPROVED" && template.name && template.language
+    (template) =>
+      template.status === "APPROVED" &&
+      template.name &&
+      template.language &&
+      template.name !== "hello_world"
   );
   if (!approved.length) return null;
 
