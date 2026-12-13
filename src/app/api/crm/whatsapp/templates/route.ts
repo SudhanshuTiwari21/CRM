@@ -77,7 +77,7 @@ export async function POST() {
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        name: "flight_booking_confirmed",
+        name: "booking_confirmation",
         language: "en",
         category: "UTILITY",
         components: [
@@ -88,10 +88,14 @@ export async function POST() {
           },
           {
             type: "BODY",
-            text: "Dear {{1}},\n\nYour flight booking with Book to Roam is confirmed.\n\nBooking ID: {{2}}\nPNR: {{3}}\nAirline: {{4}}\nRoute: {{5}}\nTravel Date: {{6}}\nPassengers: {{7}}\nAmount: {{8}}\n\nYour e-ticket and invoice have been sent to your email.\n\nTeam Book to Roam",
+            text: "Dear {{1}},\n\nYour flight booking with Booktoroam is confirmed.\n\nBooking ID: {{2}}\nPNR: {{3}}\nAirline: {{4}}\nRoute: {{5}}\nTravel Date: {{6}}\nPassengers: {{7}}\nAmount: {{8}}\n\nYour e-ticket and invoice have been sent to your email.\n\nTeam Booktoroam",
             example: {
               body_text: [["Rahul", "FB-2026-000100", "ABC123", "IndiGo", "CCU-DEL", "25-Dec-2026", "2", "Rs. 12,500"]],
             },
+          },
+          {
+            type: "BUTTONS",
+            buttons: [{ type: "URL", text: "Visit website", url: "https://booktoroam.com/" }],
           },
         ],
       }),
