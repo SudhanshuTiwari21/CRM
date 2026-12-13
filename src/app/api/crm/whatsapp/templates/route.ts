@@ -2,49 +2,74 @@ import { requireAdmin } from "@/lib/auth";
 import { getWhatsAppConfig } from "@/lib/whatsapp-config";
 import { handleApiError, jsonError, jsonOk } from "@/lib/api-utils";
 
+async function graphGet(version: string, token: string, path: string) {
+  const res = await fetch(`https://graph.facebook.com/${version}/${path}`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const data = await res.json();
+  return { status: res.status, data };
+}
+
 export async function GET() {
   try {
     await requireAdmin();
     const config = await getWhatsAppConfig();
     if (!config.accessToken) return jsonError("WhatsApp token is missing", 400);
 
-    const debugRes = await fetch(
-      `https://graph.facebook.com/${config.apiVersion}/debug_token?input_token=${encodeURIComponent(config.accessToken)}`,
-      { headers: { Authorization: `Bearer ${config.accessToken}` } }
-    );
-    const debugJson = (await debugRes.json()) as {
-      data?: {
-        granular_scopes?: { scope?: string; target_ids?: string[] }[];
-      };
-      error?: { message?: string };
+    const version = config.apiVersion;
+    const token = config.accessToken;
+    const phone = config.phoneNumberId
+      ? await graphGet(version, token, `${config.phoneNumberId}?fields=id,display_phone_number,verified_name,status`)
+      : null;
+    const me = await graphGet(version, token, "me?fields=id,name");
+    const businesses = await graphGet(version, token, "me/businesses?fields=id,name");
+
+    const businessIds: string[] = Array.isArray(businesses.data?.data)
+      ? businesses.data.data.map((item: { id: string }) => item.id)
+      : [];
+
+    const accounts: unknown[] = [];
+    const templates: unknown[] = [];
+    const probes: Record<string, unknown> = {
+      phoneStatus: phone?.status ?? null,
+      phoneError: phone?.data?.error?.message ?? null,
+      phoneName: phone?.data?.verified_name ?? null,
+      meStatus: me.status,
+      meError: me.data?.error?.message ?? null,
+      businessesStatus: businesses.status,
+      businessesError: businesses.data?.error?.message ?? null,
+      businessCount: businessIds.length,
     };
 
-    const accountIds = [
-      ...new Set(
-        (debugJson.data?.granular_scopes || []).flatMap((scope) => scope.target_ids || [])
-      ),
-    ];
-
-    const templates: unknown[] = [];
-    const lookups: { id: string; status: number; error?: string }[] = [];
-
-    for (const id of accountIds) {
-      const res = await fetch(
-        `https://graph.facebook.com/${config.apiVersion}/${id}/message_templates?fields=name,status,language,category,components&limit=50`,
-        { headers: { Authorization: `Bearer ${config.accessToken}` } }
-      );
-      const data = (await res.json()) as { data?: unknown[]; error?: { message?: string } };
-      lookups.push({ id: id.slice(-4), status: res.status, error: data.error?.message });
-      if (data.data) templates.push(...data.data);
+    for (const businessId of businessIds) {
+      for (const edge of ["owned_whatsapp_business_accounts", "client_whatsapp_business_accounts"]) {
+        const listed = await graphGet(
+          version,
+          token,
+          `${businessId}/${edge}?fields=id,name,message_templates{name,status,language,category,components}`
+        );
+        accounts.push({
+          edge,
+          status: listed.status,
+          error: listed.data?.error?.message ?? null,
+          count: Array.isArray(listed.data?.data) ? listed.data.data.length : 0,
+        });
+        for (const account of listed.data?.data || []) {
+          for (const template of account.message_templates?.data || []) {
+            templates.push({
+              accountName: account.name,
+              name: template.name,
+              status: template.status,
+              language: template.language,
+              category: template.category,
+              components: template.components,
+            });
+          }
+        }
+      }
     }
 
-    return jsonOk({
-      phoneNumberIdSuffix: config.phoneNumberId ? config.phoneNumberId.slice(-4) : "",
-      debugError: debugJson.error?.message || null,
-      accountCount: accountIds.length,
-      lookups,
-      templates,
-    });
+    return jsonOk({ probes, accounts, templates });
   } catch (error) {
     return handleApiError(error);
   }
