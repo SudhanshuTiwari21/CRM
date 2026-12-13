@@ -9,6 +9,7 @@ import { StatusBadge } from "@/components/booking/status-badge";
 import { ConfirmPnrDialog } from "@/components/booking/confirm-pnr-dialog";
 import { AdminBookingToolbar } from "@/components/booking/admin-booking-toolbar";
 import { BookingQuickActions } from "@/components/booking/booking-quick-actions";
+import { ResendWhatsAppButton } from "@/components/booking/resend-whatsapp-button";
 import { CHANNEL_LABELS, PRODUCT_LABELS } from "@/lib/constants";
 import { formatCurrency, formatDateTime, formatDate } from "@/lib/utils";
 import { formatFlightWallClock } from "@/lib/flight-datetime";
@@ -762,12 +763,15 @@ export default async function BookingDetailPage({ params }: { params: Promise<{ 
                 ))}
                 {booking.whatsappLogs.map((wa) => (
                   <div key={wa.id} className="flex gap-3 border-l-2 border-green-400 pl-4">
-                    <div>
+                    <div className="space-y-2">
                       <p className="font-medium text-sm">WhatsApp: {wa.template}</p>
                       <p className="text-xs text-muted-foreground">
                         To: {wa.to} • {wa.status} • {wa.sentAt ? formatDateTime(wa.sentAt) : "Pending"}
                       </p>
                       {wa.error && <p className="text-xs text-destructive">{wa.error}</p>}
+                      {booking.whatsappLogs[0]?.status === "FAILED" && wa.id === booking.whatsappLogs[0].id && (
+                        <ResendWhatsAppButton bookingId={booking.id} />
+                      )}
                     </div>
                   </div>
                 ))}

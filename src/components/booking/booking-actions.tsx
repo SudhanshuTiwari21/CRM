@@ -66,22 +66,26 @@ export function BookingActions({ bookingId, status }: BookingActionsProps) {
     }
   }
 
-  if (!["CONFIRMED", "TICKET_SENT", "PROCESSING"].includes(status)) return null;
+  const canSendDocuments = ["CONFIRMED", "TICKET_SENT", "PROCESSING"].includes(status);
+  const canResendWhatsApp = canSendDocuments || status === "FAILED";
+  if (!canResendWhatsApp) return null;
 
   const resendLabel =
     status === "PROCESSING" ? "Resend Email" : "Resend Email & WhatsApp";
 
   return (
     <div className="flex gap-2">
-      <Button
-        variant="outline"
-        size="sm"
-        disabled={!!loading}
-        onClick={() => handleAction("resend")}
-      >
-        {loading === "resend" ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Mail className="mr-2 h-4 w-4" />}
-        {resendLabel}
-      </Button>
+      {canSendDocuments && (
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={!!loading}
+          onClick={() => handleAction("resend")}
+        >
+          {loading === "resend" ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Mail className="mr-2 h-4 w-4" />}
+          {resendLabel}
+        </Button>
+      )}
       <Button
         variant="outline"
         size="sm"
