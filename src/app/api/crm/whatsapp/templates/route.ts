@@ -290,6 +290,42 @@ export async function GET() {
       template: byId.data?.error ? null : byId.data,
     };
 
+    const otherPhoneId = process.env.WHATSAPP_PHONE_NUMBER_ID || "";
+    if (otherPhoneId) {
+      const otherPhone = await graphGet(
+        version,
+        token,
+        `${otherPhoneId}?fields=id,display_phone_number,verified_name,health_status`
+      );
+      const otherWaba = otherPhone.data?.health_status?.entities?.find(
+        (entity: { entity_type?: string; id?: string }) => entity.entity_type === "WABA"
+      )?.id;
+      const otherTemplates = otherWaba
+        ? await graphGet(
+            version,
+            token,
+            `${otherWaba}/message_templates?fields=name,status,language,category&limit=100`
+          )
+        : null;
+      probes.otherPhone = {
+        configuredPhoneSuffix: config.phoneNumberId.slice(-6),
+        envPhoneSuffix: otherPhoneId.slice(-6),
+        status: otherPhone.status,
+        error: otherPhone.data?.error?.message ?? null,
+        display: otherPhone.data?.display_phone_number ?? null,
+        name: otherPhone.data?.verified_name ?? null,
+        wabaId: otherWaba ?? null,
+        templates: (otherTemplates?.data?.data || []).map(
+          (template: { name?: string; status?: string; language?: string }) => ({
+            name: template.name,
+            status: template.status,
+            language: template.language,
+          })
+        ),
+        templateError: otherTemplates?.data?.error?.message ?? null,
+      };
+    }
+
     return jsonOk({ probes, accounts, templates });
   } catch (error) {
     return handleApiError(error);
