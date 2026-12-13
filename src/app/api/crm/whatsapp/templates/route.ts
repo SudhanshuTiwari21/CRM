@@ -289,6 +289,48 @@ export async function GET() {
       token,
       "1803544140705532?fields=id,name,status,whatsapp_business_account,waba_id,account_id"
     );
+    const appId = phone?.data?.health_status?.entities?.find(
+      (entity: { entity_type?: string; id?: string }) => entity.entity_type === "APP"
+    )?.id;
+    const businessIdForAccounts = phone?.data?.health_status?.entities?.find(
+      (entity: { entity_type?: string; id?: string }) => entity.entity_type === "BUSINESS"
+    )?.id;
+    const accountProbes: Record<string, unknown> = {};
+    if (appId) {
+      for (const path of [
+        `${appId}?fields=id,name`,
+        `${appId}/accounts`,
+        `${appId}/whatsapp_business_accounts`,
+      ]) {
+        const result = await graphGet(version, token, path);
+        accountProbes[path] = {
+          status: result.status,
+          error: result.data?.error?.message ?? null,
+          keys: result.data ? Object.keys(result.data) : [],
+          data: result.data?.data ?? null,
+        };
+      }
+    }
+    if (businessIdForAccounts) {
+      for (const edge of [
+        "owned_whatsapp_business_accounts",
+        "client_whatsapp_business_accounts",
+        "whatsapp_business_accounts",
+      ]) {
+        const result = await graphGet(
+          version,
+          token,
+          `${businessIdForAccounts}/${edge}?fields=id,name&limit=50`
+        );
+        accountProbes[edge] = {
+          status: result.status,
+          error: result.data?.error?.message ?? null,
+          data: result.data?.data ?? null,
+        };
+      }
+    }
+    probes.accountProbes = accountProbes;
+
     probes.bookingConfirmationOwner = {
       status: ownerProbe.status,
       error: ownerProbe.data?.error?.message ?? null,
