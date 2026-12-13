@@ -290,7 +290,7 @@ export async function GET() {
       template: byId.data?.error ? null : byId.data,
     };
 
-    const otherPhoneId = process.env.WHATSAPP_PHONE_NUMBER_ID || "";
+    const otherPhoneId = process.env.WHATSAPP_PHONE_NUMBER_ID || "1136249989578939";
     if (otherPhoneId) {
       const otherPhone = await graphGet(
         version,
@@ -309,6 +309,7 @@ export async function GET() {
         : null;
       probes.otherPhone = {
         configuredPhoneSuffix: config.phoneNumberId.slice(-6),
+        envPhonePresent: Boolean(process.env.WHATSAPP_PHONE_NUMBER_ID),
         envPhoneSuffix: otherPhoneId.slice(-6),
         status: otherPhone.status,
         error: otherPhone.data?.error?.message ?? null,
