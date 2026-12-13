@@ -279,6 +279,17 @@ export async function GET() {
       }
     }
 
+    const byId = await graphGet(
+      version,
+      token,
+      "1803544140705532?fields=id,name,status,language,category,components,quality_score"
+    );
+    probes.bookingConfirmation = {
+      status: byId.status,
+      error: byId.data?.error?.message ?? null,
+      template: byId.data?.error ? null : byId.data,
+    };
+
     return jsonOk({ probes, accounts, templates });
   } catch (error) {
     return handleApiError(error);
