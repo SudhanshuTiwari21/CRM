@@ -19,7 +19,11 @@ export async function GET() {
     const version = config.apiVersion;
     const token = config.accessToken;
     const phone = config.phoneNumberId
-      ? await graphGet(version, token, `${config.phoneNumberId}?fields=id,display_phone_number,verified_name,status`)
+      ? await graphGet(
+          version,
+          token,
+          `${config.phoneNumberId}?fields=id,display_phone_number,verified_name,status,health_status,name_status`
+        )
       : null;
     const debugRes = await fetch(
       `https://graph.facebook.com/${version}/debug_token?input_token=${encodeURIComponent(token)}`,
@@ -58,6 +62,8 @@ export async function GET() {
       phoneStatus: phone?.status ?? null,
       phoneError: phone?.data?.error?.message ?? null,
       phoneName: phone?.data?.verified_name ?? null,
+      phoneHealth: phone?.data?.health_status ?? null,
+      phoneKeys: phone?.data ? Object.keys(phone.data) : [],
       meStatus: me.status,
       meError: me.data?.error?.message ?? null,
       businessesStatus: businesses.status,
