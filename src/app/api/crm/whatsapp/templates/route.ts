@@ -34,6 +34,19 @@ export async function GET() {
     };
     const me = await graphGet(version, token, "me?fields=id,name");
     const businesses = await graphGet(version, token, "me/businesses?fields=id,name");
+    const meId = typeof me.data?.id === "string" ? me.data.id : "";
+    const assigned = meId
+      ? await graphGet(
+          version,
+          token,
+          `${meId}/assigned_whatsapp_business_accounts?fields=id,name,message_templates{name,status,language,category,components}`
+        )
+      : null;
+    const mine = await graphGet(
+      version,
+      token,
+      "me/whatsapp_business_accounts?fields=id,name,message_templates{name,status,language,category,components}"
+    );
 
     const businessIds: string[] = Array.isArray(businesses.data?.data)
       ? businesses.data.data.map((item: { id: string }) => item.id)
@@ -50,6 +63,12 @@ export async function GET() {
       businessesStatus: businesses.status,
       businessesError: businesses.data?.error?.message ?? null,
       businessCount: businessIds.length,
+      assignedStatus: assigned?.status ?? null,
+      assignedError: assigned?.data?.error?.message ?? null,
+      assignedCount: Array.isArray(assigned?.data?.data) ? assigned.data.data.length : 0,
+      mineStatus: mine.status,
+      mineError: mine.data?.error?.message ?? null,
+      mineCount: Array.isArray(mine.data?.data) ? mine.data.data.length : 0,
       scopes: debugJson.data?.scopes || [],
       granular: (debugJson.data?.granular_scopes || []).map((scope) => ({
         scope: scope.scope,
@@ -83,6 +102,19 @@ export async function GET() {
             });
           }
         }
+      }
+    }
+
+    for (const account of [...(assigned?.data?.data || []), ...(mine.data?.data || [])]) {
+      for (const template of account.message_templates?.data || []) {
+        templates.push({
+          accountName: account.name,
+          name: template.name,
+          status: template.status,
+          language: template.language,
+          category: template.category,
+          components: template.components,
+        });
       }
     }
 
