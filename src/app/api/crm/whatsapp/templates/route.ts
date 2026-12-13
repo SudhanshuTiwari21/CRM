@@ -124,6 +124,34 @@ export async function GET() {
       }
     }
 
+    const wabaId = phone?.data?.health_status?.entities?.find(
+      (entity: { entity_type?: string; id?: string }) => entity.entity_type === "WABA"
+    )?.id;
+    if (wabaId) {
+      const listed = await graphGet(
+        version,
+        token,
+        `${wabaId}/message_templates?fields=name,status,language,category,components&limit=100`
+      );
+      probes.templateListStatus = listed.status;
+      probes.templateListError = listed.data?.error?.message ?? null;
+      for (const template of listed.data?.data || []) {
+        templates.push({
+          name: template.name,
+          status: template.status,
+          language: template.language,
+          category: template.category,
+          components: (template.components || []).map(
+            (component: { type?: string; format?: string; text?: string }) => ({
+              type: component.type,
+              format: component.format,
+              text: component.text,
+            })
+          ),
+        });
+      }
+    }
+
     return jsonOk({ probes, accounts, templates });
   } catch (error) {
     return handleApiError(error);
