@@ -124,6 +124,40 @@ export async function GET() {
       }
     }
 
+    const businessId = phone?.data?.health_status?.entities?.find(
+      (entity: { entity_type?: string; id?: string }) => entity.entity_type === "BUSINESS"
+    )?.id;
+    if (businessId) {
+      const owned = await graphGet(
+        version,
+        token,
+        `${businessId}/owned_whatsapp_business_accounts?fields=id,name&limit=50`
+      );
+      probes.ownedStatus = owned.status;
+      probes.ownedError = owned.data?.error?.message ?? null;
+      probes.ownedAccounts = (owned.data?.data || []).map((account: { id: string; name?: string }) => ({
+        id: account.id,
+        name: account.name,
+      }));
+      for (const account of owned.data?.data || []) {
+        const listed = await graphGet(
+          version,
+          token,
+          `${account.id}/message_templates?fields=name,status,language,category&limit=100`
+        );
+        for (const template of listed.data?.data || []) {
+          templates.push({
+            accountId: account.id,
+            accountName: account.name,
+            name: template.name,
+            status: template.status,
+            language: template.language,
+            category: template.category,
+          });
+        }
+      }
+    }
+
     const wabaId = phone?.data?.health_status?.entities?.find(
       (entity: { entity_type?: string; id?: string }) => entity.entity_type === "WABA"
     )?.id;
