@@ -174,7 +174,7 @@ export function WhatsAppSettings({
             Vercel - never expose in the browser. Get it from Meta Business → WhatsApp → API Setup.
           </p>
           <p>
-            Booking messages use the approved template flight_booking_confirmed with variables for name,
+            Booking messages use the approved template booking_confirmation with variables for name,
             booking ID, PNR, airline, route, travel date, passengers, and amount, plus the voucher or ticket PDF.
           </p>
         </div>

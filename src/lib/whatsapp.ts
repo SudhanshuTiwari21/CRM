@@ -5,7 +5,7 @@ import { getWhatsAppConfig, type WhatsAppConfig } from "@/lib/whatsapp-config";
 import { formatTemplateLogBody } from "@/lib/whatsapp-messages";
 
 export const WHATSAPP_BOOKING_TEMPLATE =
-  process.env.WHATSAPP_TEMPLATE_NAME?.trim() || "flight_booking_confirmed";
+  process.env.WHATSAPP_TEMPLATE_NAME?.trim() || "booking_confirmation";
 
 const TEMPLATE_LANGUAGES = [
   process.env.WHATSAPP_TEMPLATE_LANGUAGE?.trim(),
@@ -13,8 +13,6 @@ const TEMPLATE_LANGUAGES = [
   "en_US",
   "en_GB",
   "en_IN",
-  "en_AU",
-  "en_CA",
 ].filter((value, index, all): value is string => Boolean(value) && all.indexOf(value) === index);
 
 /** Normalize to WhatsApp Cloud API format: country code + number, no + or spaces. */
@@ -178,19 +176,17 @@ async function resolveApprovedTemplate(config: WhatsAppConfig): Promise<Approved
     }[];
   };
 
+  const preferredName = process.env.WHATSAPP_TEMPLATE_NAME?.trim() || "booking_confirmation";
   const approved = (templateJson.data || []).filter(
     (template) =>
       template.status === "APPROVED" &&
-      template.name &&
-      template.language &&
-      template.name !== "hello_world"
+      template.name === preferredName &&
+      template.language
   );
   if (!approved.length) return null;
 
-  const preferredName = process.env.WHATSAPP_TEMPLATE_NAME?.trim() || "flight_booking_confirmed";
   const chosen =
-    approved.find((template) => template.name === preferredName) ||
-    approved.find((template) => template.category === "UTILITY") ||
+    approved.find((template) => template.language === "en") ||
     approved[0];
 
   const body = chosen.components?.find((component) => component.type === "BODY")?.text || "";

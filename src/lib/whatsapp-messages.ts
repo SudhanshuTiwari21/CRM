@@ -56,7 +56,7 @@ function flightTravelDate(segments: FlightSegment[]) {
   return templateDate(first.departureAt);
 }
 
-/** Body variables {{1}}..{{8}} for the approved flight_booking_confirmed template. */
+/** Body variables {{1}}..{{8}} for the approved booking_confirmation template. */
 export function buildFlightTemplateParams(params: {
   booking: Booking;
   customer: Customer;
