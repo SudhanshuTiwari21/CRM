@@ -288,6 +288,20 @@ export async function GET() {
       token,
       "1803544140705532?fields=id,name,status,language,category,components,quality_score"
     );
+    const meta = await fetch(
+      `https://graph.facebook.com/${version}/1803544140705532?metadata=1&fields=id,name,status`,
+      { headers: { Authorization: `Bearer ${token}` } }
+    );
+    const metaJson = (await meta.json()) as {
+      metadata?: { connections?: Record<string, string>; fields?: unknown; type?: string };
+      error?: { message?: string };
+    };
+    probes.bookingConfirmationMeta = {
+      status: meta.status,
+      error: metaJson.error?.message ?? null,
+      type: metaJson.metadata?.type ?? null,
+      connections: metaJson.metadata?.connections ?? null,
+    };
     const ownerProbe = await graphGet(
       version,
       token,
