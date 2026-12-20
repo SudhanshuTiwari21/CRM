@@ -288,7 +288,7 @@ export function Sidebar() {
         <div
           className={cn(
             "flex items-center",
-            compact ? "flex-col justify-center gap-2 px-2 py-3" : "h-[72px] gap-2 px-3"
+            compact ? "flex-col justify-center gap-2 px-2 py-3" : "h-[72px] gap-2 px-3 max-lg:pl-16"
           )}
         >
           <div className={cn("min-w-0", !compact && "flex-1")}>
