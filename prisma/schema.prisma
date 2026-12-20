@@ -251,6 +251,10 @@ model User {
   role         UserRole @default(AGENT)
   roleId       String?
   active       Boolean  @default(true)
+  twoFactorEnabled       Boolean @default(false)
+  twoFactorSecret        String?
+  twoFactorPendingSecret String?
+  twoFactorBackupCodes   String? @db.Text
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
   crmRole      CrmRole? @relation(fields: [roleId], references: [id], onDelete: SetNull)
@@ -272,10 +276,50 @@ model User {
   flightWatchBookings FlightWatchBooking[] @relation("FlightWatchCreatedBy")
   accounts         Account[]
   sessions         Session[]
+  passkeys         UserPasskey[]
+  loginChallenges  LoginChallenge[]
 
   @@unique([brandId, email])
   @@index([brandId])
   @@index([roleId])
+}
+
+model UserPasskey {
+  id           String    @id @default(cuid())
+  userId       String
+  credentialId String    @unique
+  publicKey    String
+  counter      Int       @default(0)
+  deviceType   String?
+  backedUp     Boolean   @default(false)
+  transports   String?
+  name         String    @default("Passkey")
+  createdAt    DateTime  @default(now())
+  lastUsedAt   DateTime?
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model LoginChallenge {
+  id                String    @id @default(cuid())
+  userId            String
+  brandId           CrmBrand
+  purpose           String
+  webauthnChallenge String?
+  otpHash           String?
+  otpExpiresAt      DateTime?
+  otpAttempts       Int       @default(0)
+  otpSentAt         DateTime?
+  verifiedAt        DateTime?
+  ticketHash        String?
+  ticketExpiresAt   DateTime?
+  expiresAt         DateTime
+  createdAt         DateTime  @default(now())
+  user              User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([ticketHash])
 }
 
 model SavedPassenger {
@@ -520,6 +564,7 @@ model Booking {
   cancellation  BookingCancellation?
   creditNotes   CreditNote[]
   leads         Lead[]
+  flightWatches FlightWatchBooking[]
 
   @@unique([brandId, publicRef])
   @@unique([brandId, serialYear, serialNumber])
@@ -989,6 +1034,7 @@ model AgencySettings {
   whatsappEnabled       Boolean @default(false)
   whatsappPhoneNumberId String?
   whatsappApiVersion    String  @default("v21.0")
+  flightByteApiKey      String?
   updatedAt        DateTime @updatedAt
 }
 
@@ -1130,6 +1176,8 @@ model DmcProfile {
 
 model FlightWatchBooking {
   id                 String            @id @default(cuid())
+  brandId            CrmBrand          @default(BOOK_TO_ROAM)
+  bookingId          String?
   publicRef          String            @unique
   customerName       String
   customerEmail      String
@@ -1154,9 +1202,12 @@ model FlightWatchBooking {
   createdAt          DateTime          @default(now())
   updatedAt          DateTime          @updatedAt
 
+  booking   Booking?           @relation(fields: [bookingId], references: [id], onDelete: SetNull)
   createdBy User?              @relation("FlightWatchCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
   events    FlightWatchEvent[]
 
+  @@index([brandId])
+  @@index([bookingId])
   @@index([customerEmail])
   @@index([status])
   @@index([departureDate])

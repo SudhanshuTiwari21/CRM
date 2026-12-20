@@ -6,6 +6,7 @@ import {
   resolveCancellationCategory,
 } from "@/lib/cancellation-category";
 import { logActivity } from "./activity.service";
+import { cancelFlightWatchesForBooking } from "./flight-watch.service";
 import { createCreditNote } from "./credit-note.service";
 import { recordCreditTransaction } from "./credit.service";
 import type { BookingCancelInput } from "@/lib/validators/booking-cancel";
@@ -104,6 +105,8 @@ export async function cancelBooking(bookingId: string, input: BookingCancelInput
       createdById: userId,
     });
   }
+
+  await cancelFlightWatchesForBooking(bookingId);
 
   await logActivity({
     bookingId,

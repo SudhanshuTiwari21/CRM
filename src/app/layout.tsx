@@ -3,7 +3,6 @@ import { Inter } from "next/font/google";
 import { Providers } from "@/components/providers";
 import { BrandingProvider } from "@/components/branding/branding-provider";
 import { auth } from "@/lib/auth";
-import { isAuthDisabled } from "@/lib/auth-bypass";
 import "./globals.css";
 
 const inter = Inter({ subsets: ["latin"], variable: "--font-inter" });
@@ -14,7 +13,7 @@ export const metadata: Metadata = {
 };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
-  const session = isAuthDisabled() ? await auth() : null;
+  const session = await auth();
 
   return (
     <html lang="en" suppressHydrationWarning>

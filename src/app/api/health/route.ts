@@ -23,7 +23,7 @@ export async function GET() {
       hint: ok
         ? authDisabled
           ? "Demo mode - no login required on any device."
-          : "Login required. Set DISABLE_AUTH=false explicitly to keep auth on."
+          : "Login required."
         : "Set DATABASE_URL on Vercel, then redeploy.",
     },
     { status: ok ? 200 : 503 }

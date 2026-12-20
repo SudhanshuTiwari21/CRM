@@ -7,6 +7,7 @@ import path from "path";
 import { resolveDocumentPath } from "@/lib/services/document.service";
 import { getSmtpConfig } from "@/lib/smtp-config";
 import { getActiveDbBrand, getAgencySettings } from "@/lib/brand-context";
+import type { BrandId } from "@/lib/branding";
 
 export type EmailAttachment = {
   filename: string;
@@ -25,6 +26,7 @@ interface SendEmailParams {
   template: string;
   attachments?: EmailAttachment[];
   inlineAttachments?: EmailAttachment[];
+  brandId?: BrandId;
 }
 
 function renderTemplate(template: string, vars: Record<string, string>) {
@@ -67,8 +69,8 @@ export function wrapHtmlEmail(bodyHtml: string, companyName: string) {
 </html>`;
 }
 
-export async function createSmtpTransporter() {
-  const config = await getSmtpConfig();
+export async function createSmtpTransporter(brandId?: BrandId) {
+  const config = await getSmtpConfig(brandId);
 
   if (!config.configured) {
     throw new Error("SMTP not configured. Set SMTP_USER and SMTP_PASS in .env");
@@ -147,7 +149,7 @@ export async function sendEmail(params: SendEmailParams) {
   });
 
   try {
-    const { transporter, config } = await createSmtpTransporter();
+    const { transporter, config } = await createSmtpTransporter(params.brandId);
 
     await transporter.sendMail({
       from: config.from,

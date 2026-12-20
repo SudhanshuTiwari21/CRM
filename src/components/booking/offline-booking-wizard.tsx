@@ -789,6 +789,26 @@ export function OfflineBookingWizard() {
       if (!ok) throw new Error(error);
 
       toast.success("Booking created successfully");
+      const flightTracking = result.flightTracking as
+        | { configured?: boolean; started?: boolean; message?: string }
+        | null
+        | undefined;
+      if (flightTracking) {
+        if (!flightTracking.configured) {
+          toast.warning(
+            flightTracking.message ||
+              "Flight tracker API key is not configured, so flight tracking for this booking is disabled."
+          );
+        } else if (flightTracking.started) {
+          toast.success(
+            flightTracking.message || "Flight tracker is now configured for this booking."
+          );
+        } else {
+          toast.warning(
+            flightTracking.message || "Flight tracking could not be started for this booking."
+          );
+        }
+      }
       router.push(`/bookings/${result.id as string}`);
     } catch (error) {
       if (error instanceof Error && error.message.includes("pattern")) {

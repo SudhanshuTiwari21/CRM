@@ -24,6 +24,7 @@ import { generateBookingDocuments } from "./document.service";
 import { recordBookingPayment } from "./booking-payment.service";
 import { computeAmountDue, sumPaidPayments } from "@/lib/payment-utils";
 import { flightFieldsWithDeparture, maybeSendImmediateCheckInAssistanceAlert } from "./checkin-assistance.service";
+import { attachFlightTracking, cancelFlightWatchesForBooking } from "./flight-watch.service";
 import { fromDbAddonType, toDbAddonType } from "@/lib/flight-addon";
 import { formatCompanyBillingName, formatCustomerName } from "@/lib/utils";
 import {
@@ -695,6 +696,10 @@ export async function updateBookingAsAdmin(
     await maybeSendImmediateCheckInAssistanceAlert(bookingId);
   }
 
+  if (booking.flightBooking) {
+    await attachFlightTracking(bookingId, userId);
+  }
+
   if (booking.hotelBooking) {
     const nowOpted =
       input.extraServicesOpted !== undefined
@@ -724,6 +729,8 @@ export async function deleteBookingWithRenumber(bookingId: string, userId: strin
     include: { documents: true, customer: true },
   });
   if (!booking) throw new Error("Booking not found");
+
+  await cancelFlightWatchesForBooking(bookingId);
 
   let serialYear = booking.serialYear;
   let serialNumber = booking.serialNumber;

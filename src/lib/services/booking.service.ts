@@ -6,6 +6,7 @@ import { generateBookingDocuments } from "./document.service";
 import { sendBookingNotifications } from "./notification.service";
 import { notifyHotelExtraServices } from "./hotel-extra-services-notify.service";
 import { flightFieldsWithDeparture, maybeSendImmediateCheckInAssistanceAlert } from "./checkin-assistance.service";
+import { attachFlightTracking } from "./flight-watch.service";
 import { getFlightProvider } from "./provider/flight-provider";
 import { upsertHotelProfile } from "./hotel.service";
 import { canonicalizeAirlineName, upsertAirlineProfile } from "./airline.service";
@@ -804,6 +805,9 @@ export async function createHeldBooking(input: WebhookBookingInput) {
   });
 
   await sendBookingNotifications(booking.id, "held_processing");
+  if (booking.productType === "FLIGHT") {
+    await attachFlightTracking(booking.id);
+  }
   return booking;
 }
 
@@ -858,6 +862,10 @@ export async function createLiveBooking(input: WebhookBookingInput) {
     action: "LIVE_BOOKING_CONFIRMED",
     details: { pnr, supplierRef },
   });
+
+  if (booking.productType === "FLIGHT") {
+    await attachFlightTracking(booking.id);
+  }
 
   return booking;
 }

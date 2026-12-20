@@ -14,6 +14,7 @@ import {
   type RolePermissions,
 } from "@/lib/permissions";
 import { usePermissions } from "@/components/auth/permissions-provider";
+import { StepUpChallenge } from "@/components/auth/step-up-challenge";
 
 interface RoleRow {
   id: string;
@@ -31,6 +32,8 @@ interface UserRow {
   email: string;
   roleId: string | null;
   active: boolean;
+  twoFactorEnabled?: boolean;
+  _count?: { passkeys: number };
   crmRole?: { id: string; name: string } | null;
 }
 
@@ -50,6 +53,9 @@ export function RoleAccessSettings() {
   const [draft, setDraft] = useState<RolePermissions>({});
   const [newRoleName, setNewRoleName] = useState("");
   const [newUser, setNewUser] = useState({ name: "", email: "", password: "", roleId: "" });
+  const [credentialDrafts, setCredentialDrafts] = useState<Record<string, { email: string; password: string }>>({});
+  const [pendingCredentialUserId, setPendingCredentialUserId] = useState<string | null>(null);
+  const [creatingLogin, setCreatingLogin] = useState(false);
   const [loading, setLoading] = useState(false);
 
   const selectedRole = roles.find((role) => role.id === selectedRoleId) || null;
@@ -62,7 +68,11 @@ export function RoleAccessSettings() {
     if (!usersRes.ok) throw new Error(usersData.error || "Could not load users");
     const nextRoles = (rolesData.roles || []) as RoleRow[];
     setRoles(nextRoles);
-    setUsers(usersData.users || []);
+    const nextUsers = (usersData.users || []) as UserRow[];
+    setUsers(nextUsers);
+    setCredentialDrafts(
+      Object.fromEntries(nextUsers.map((user) => [user.id, { email: user.email, password: "" }]))
+    );
     const current = nextRoles.find((role) => role.id === selectedRoleId) || nextRoles[0];
     if (current) {
       setSelectedRoleId(current.id);
@@ -149,21 +159,73 @@ export function RoleAccessSettings() {
     }
   }
 
-  async function createUser() {
+  function startCreateUser() {
+    if (newUser.name.trim().length < 2 || !newUser.email.trim() || newUser.password.length < 6 || !newUser.roleId) {
+      toast.error("Enter a name, email, password of at least 6 characters, and a role");
+      return;
+    }
+    setCreatingLogin(true);
+  }
+
+  async function createUser(ticket: string) {
     setLoading(true);
     try {
       const res = await fetch("/api/crm/users", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(newUser),
+        body: JSON.stringify({ ...newUser, twoFactorTicket: ticket }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Could not create user");
       setNewUser({ name: "", email: "", password: "", roleId: newUser.roleId });
+      setCreatingLogin(false);
       toast.success("Login created");
       await load();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Could not create user");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  function startCredentialSave(user: UserRow) {
+    const draft = credentialDrafts[user.id];
+    const nextEmail = draft?.email.trim().toLowerCase() || "";
+    if (!nextEmail) {
+      toast.error("Enter a login email");
+      return;
+    }
+    if (nextEmail === user.email.toLowerCase() && !draft?.password) {
+      toast.error("Enter a new email or password");
+      return;
+    }
+    if (draft?.password && draft.password.length < 6) {
+      toast.error("Password must be at least 6 characters");
+      return;
+    }
+    setPendingCredentialUserId(user.id);
+  }
+
+  async function saveCredentials(userId: string, ticket: string) {
+    const draft = credentialDrafts[userId];
+    setLoading(true);
+    try {
+      const res = await fetch(`/api/crm/users/${userId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: draft?.email.trim().toLowerCase(),
+          password: draft?.password || undefined,
+          twoFactorTicket: ticket,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Could not update login credentials");
+      setPendingCredentialUserId(null);
+      toast.success("Login credentials updated");
+      await load();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not update login credentials");
     } finally {
       setLoading(false);
     }
@@ -183,6 +245,21 @@ export function RoleAccessSettings() {
       await load();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Could not update user");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function resetTwoFactor(id: string) {
+    setLoading(true);
+    try {
+      const res = await fetch(`/api/crm/users/${id}/two-factor`, { method: "DELETE" });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Could not reset passkeys");
+      toast.success("Passkeys reset");
+      await load();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not reset two-factor authentication");
     } finally {
       setLoading(false);
     }
@@ -297,7 +374,8 @@ export function RoleAccessSettings() {
         </CardHeader>
         <CardContent className="space-y-3">
           {users.map((user) => (
-            <div key={user.id} className="grid gap-2 rounded-lg border p-3 sm:grid-cols-[1fr_180px_auto] sm:items-center">
+            <div key={user.id} className="space-y-3 rounded-lg border p-3">
+            <div className="grid gap-2 sm:grid-cols-[1fr_180px_auto] sm:items-center">
               <div>
                 <p className="font-medium">{user.name}</p>
                 <p className="text-sm text-muted-foreground">{user.email}</p>
@@ -314,8 +392,11 @@ export function RoleAccessSettings() {
                   </option>
                 ))}
               </select>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <Badge variant={user.active ? "default" : "outline"}>{user.active ? "Active" : "Inactive"}</Badge>
+                <Badge variant={(user._count?.passkeys || 0) > 0 ? "default" : "outline"}>
+                  {(user._count?.passkeys || 0) > 0 ? `${user._count?.passkeys} passkey${user._count?.passkeys === 1 ? "" : "s"}` : "No passkey"}
+                </Badge>
                 <Button
                   type="button"
                   size="sm"
@@ -325,7 +406,62 @@ export function RoleAccessSettings() {
                 >
                   {user.active ? "Deactivate" : "Activate"}
                 </Button>
+                {canEditUsers && (user._count?.passkeys || 0) > 0 && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={loading}
+                    onClick={() => resetTwoFactor(user.id)}
+                  >
+                    Reset passkeys
+                  </Button>
+                )}
               </div>
+            </div>
+            {canEditUsers && (
+              <div className="grid gap-2 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
+                <div className="space-y-1">
+                  <Label htmlFor={`login-email-${user.id}`}>Login email</Label>
+                  <Input
+                    id={`login-email-${user.id}`}
+                    type="email"
+                    value={credentialDrafts[user.id]?.email || ""}
+                    onChange={(event) =>
+                      setCredentialDrafts((prev) => ({
+                        ...prev,
+                        [user.id]: { email: event.target.value, password: prev[user.id]?.password || "" },
+                      }))
+                    }
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label htmlFor={`login-password-${user.id}`}>New password</Label>
+                  <Input
+                    id={`login-password-${user.id}`}
+                    type="password"
+                    value={credentialDrafts[user.id]?.password || ""}
+                    onChange={(event) =>
+                      setCredentialDrafts((prev) => ({
+                        ...prev,
+                        [user.id]: { email: prev[user.id]?.email || user.email, password: event.target.value },
+                      }))
+                    }
+                    placeholder="Leave blank to keep"
+                  />
+                </div>
+                <Button type="button" size="sm" variant="outline" disabled={loading} onClick={() => startCredentialSave(user)}>
+                  Save login
+                </Button>
+              </div>
+            )}
+            {pendingCredentialUserId === user.id && (
+              <StepUpChallenge
+                description="Changing this login needs a passkey, or an email code sent to the agency profile email."
+                onCancel={() => setPendingCredentialUserId(null)}
+                onVerified={(ticket) => saveCredentials(user.id, ticket)}
+              />
+            )}
             </div>
           ))}
         </CardContent>
@@ -367,9 +503,18 @@ export function RoleAccessSettings() {
               ))}
             </select>
           </div>
-          <Button type="button" onClick={createUser} disabled={loading}>
+          <Button type="button" onClick={startCreateUser} disabled={loading}>
             Create login
           </Button>
+          {creatingLogin && (
+            <div className="sm:col-span-2">
+              <StepUpChallenge
+                description="Creating a login needs a passkey, or an email code sent to the agency profile email."
+                onCancel={() => setCreatingLogin(false)}
+                onVerified={(ticket) => createUser(ticket)}
+              />
+            </div>
+          )}
         </CardContent>
       </Card>
       )}

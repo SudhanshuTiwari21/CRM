@@ -25,7 +25,7 @@ interface SmtpSettingsProps {
   smtpPort?: number | null;
   smtpUser?: string | null;
   smtpFrom?: string | null;
-  onSave: (data: { smtpHost: string; smtpPort: number; smtpUser: string; smtpFrom: string }) => Promise<void>;
+  onSave: (data: { smtpHost: string; smtpPort: number; smtpUser: string; smtpFrom: string }) => Promise<boolean | void>;
 }
 
 export function SmtpSettings({ smtpHost, smtpPort, smtpUser, smtpFrom, onSave }: SmtpSettingsProps) {
@@ -59,7 +59,8 @@ export function SmtpSettings({ smtpHost, smtpPort, smtpUser, smtpFrom, onSave }:
   async function handleSave() {
     setLoading(true);
     try {
-      await onSave(form);
+      const saved = await onSave(form);
+      if (saved === false) return;
       toast.success("SMTP settings saved");
       const updated = await fetch("/api/crm/email/test").then((r) => r.json());
       setStatus(updated);

@@ -6,7 +6,7 @@ export const runtime = "nodejs";
 
 /**
  * FlightByte pushes signed webhooks here.
- * Isolated from main booking webhooks — used only by Test Flight Tracking.
+ * FlightByte pushes delay, gate, and status updates for watched booking flights.
  */
 export async function POST(request: Request) {
   const subscriptionId = request.headers.get(Webhook.SUBSCRIPTION_ID_HEADER);

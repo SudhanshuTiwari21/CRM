@@ -4,6 +4,7 @@ import { prisma } from "@/lib/db";
 import { handleApiError, jsonOk, jsonError } from "@/lib/api-utils";
 import { fromDbBrand, getActiveDbBrand, getAgencySettings } from "@/lib/brand-context";
 import { agencyLogoDisplaySrc } from "@/lib/agency-logo";
+import { consumeTicket, settingsEmailChanged } from "@/lib/passkey-2fa";
 
 export async function GET() {
   try {
@@ -32,6 +33,7 @@ export async function GET() {
     const agencyForClient = agency
       ? {
           ...agency,
+          flightByteApiKey: undefined,
           logoUrl: agencyLogoDisplaySrc(agency.logoUrl, fromDbBrand(brandId), agency.updatedAt),
         }
       : agency;
@@ -49,13 +51,27 @@ export async function GET() {
 
 export async function PATCH(request: Request) {
   try {
-    await requirePermission("settings", "edit");
+    const session = await requirePermission("settings", "edit");
     const body = await request.json();
-    const { agency, templates } = body;
+    const { agency, templates, twoFactorTicket } = body;
     const brandId = await getActiveDbBrand();
 
     if (agency) {
-      const { id: _id, brandId: _b, logoUrl: _logo, updatedAt: _updated, ...safeAgency } = agency as Record<string, unknown>;
+      const current = await prisma.agencySettings.findUnique({ where: { brandId } });
+      if (settingsEmailChanged(current, agency as Record<string, unknown>)) {
+        const ticket = typeof twoFactorTicket === "string" ? twoFactorTicket : "";
+        if (!(await consumeTicket(session.user.id, ticket, "stepup"))) {
+          return jsonError("Confirm with a passkey or email code before changing an email address", 403);
+        }
+      }
+      const {
+        id: _id,
+        brandId: _b,
+        logoUrl: _logo,
+        updatedAt: _updated,
+        flightByteApiKey: _flightByteApiKey,
+        ...safeAgency
+      } = agency as Record<string, unknown>;
       await prisma.agencySettings.upsert({
         where: { brandId },
         update: safeAgency,

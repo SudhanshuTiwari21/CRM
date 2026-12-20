@@ -17,7 +17,6 @@ export const CRM_MODULES = [
   { key: "reports", label: "Reports", actions: ["view"] },
   { key: "settings", label: "Settings", actions: ["view", "edit"] },
   { key: "users", label: "Users & Roles", actions: ["view", "edit"] },
-  { key: "flightTracking", label: "Flight Tracking", actions: ["view", "create", "edit", "delete"] },
 ] as const;
 
 export type CrmModule = (typeof CRM_MODULES)[number]["key"];
@@ -33,12 +32,12 @@ export const MODULE_PATHS: Array<{ prefix: string; module: CrmModule }> = [
   { prefix: "/leads", module: "leads" },
   { prefix: "/activities", module: "activities" },
   { prefix: "/dmcs", module: "dmcs" },
+  { prefix: "/marketplace-admin", module: "dmcs" },
   { prefix: "/accounting", module: "accounting" },
   { prefix: "/payments", module: "payments" },
   { prefix: "/documents", module: "documents" },
   { prefix: "/reports", module: "reports" },
   { prefix: "/settings", module: "settings" },
-  { prefix: "/flight-tracking", module: "flightTracking" },
   { prefix: "/dashboard", module: "dashboard" },
 ];
 

@@ -67,20 +67,17 @@ export function PermissionRouteGate({ children }: { children: ReactNode }) {
   const pathname = stripCrmPrefix(usePathname());
   const { ready, can } = usePermissions();
   const crmModule = moduleForPath(pathname);
-  const blocked = ready && crmModule ? !can(crmModule, "view") : false;
+  const settingsPath = pathname === "/settings" || pathname.startsWith("/settings/");
+  const blocked = ready && crmModule && !settingsPath ? !can(crmModule, "view") : false;
   const createBlocked =
     ready &&
-    ((pathname === "/bookings/new" && !can("bookings", "create")) ||
-      (pathname === "/flight-tracking/new" && !can("flightTracking", "create")) ||
+    (      (pathname === "/bookings/new" && !can("bookings", "create")) ||
       (pathname.includes("/trip-plan/new") && !can("leads", "edit")));
-  const settingsBlocked =
-    ready && pathname.startsWith("/settings") && !can("settings", "view") && !can("users", "view");
-
   if (!ready) {
     return <div className="py-8 text-center text-sm text-muted-foreground">Loading access...</div>;
   }
 
-  if (blocked || createBlocked || settingsBlocked) {
+  if (blocked || createBlocked) {
     return (
       <div className="rounded-lg border bg-card p-8 text-center">
         <p className="font-medium">You do not have access to this module.</p>

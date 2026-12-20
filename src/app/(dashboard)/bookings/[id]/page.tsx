@@ -28,6 +28,8 @@ import { SpecialAssistanceStatusPanel } from "@/components/booking/special-assis
 import { ArrowLeft } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { getActiveDbBrand } from "@/lib/brand-context";
+import { getFlightTrackerStatus } from "@/lib/flightbyte/client";
+import { BookingFlightTracking } from "@/components/booking/booking-flight-tracking";
 
 export default async function BookingDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -52,6 +54,26 @@ export default async function BookingDetailPage({ params }: { params: Promise<{ 
       },
       cancellation: {
         include: { cancelledBy: { select: { name: true } } },
+      },
+      flightWatches: {
+        orderBy: { createdAt: "desc" },
+        select: {
+          id: true,
+          publicRef: true,
+          carrier: true,
+          flightNumber: true,
+          departureDate: true,
+          origin: true,
+          destination: true,
+          status: true,
+          lastEventAt: true,
+          errorMessage: true,
+          events: {
+            orderBy: { createdAt: "desc" },
+            take: 5,
+            select: { id: true, summary: true, eventType: true, createdAt: true },
+          },
+        },
       },
     },
   });
@@ -337,6 +359,14 @@ export default async function BookingDetailPage({ params }: { params: Promise<{ 
                 )}
               </CardContent>
             </Card>
+          )}
+          {isFlight && !isAddonTrip && (
+            <div className="mt-4">
+              <BookingFlightTracking
+                watches={booking.flightWatches}
+                configured={(await getFlightTrackerStatus(brandId)).configured}
+              />
+            </div>
           )}
           {booking.hotelBooking && (
             <Card>

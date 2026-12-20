@@ -7,6 +7,7 @@ import { getBypassSession, isAuthDisabled } from "@/lib/auth-bypass";
 import type { UserRole } from "@prisma/client";
 import { accessAllows, loadUserAccess } from "@/lib/role-access";
 import type { CrmModule, PermissionAction } from "@/lib/permissions";
+import { consumeTicket } from "@/lib/passkey-2fa";
 
 declare module "next-auth" {
   interface Session {
@@ -42,6 +43,8 @@ const nextAuth = NextAuth({
         email: { label: "Email", type: "email" },
         password: { label: "Password", type: "password" },
         brand: { label: "Brand", type: "text" },
+        otp: { label: "Authentication code", type: "text" },
+        ticket: { label: "Login ticket", type: "text" },
       },
       async authorize(credentials) {
         try {
@@ -65,7 +68,7 @@ const nextAuth = NextAuth({
           const brandId = requestedBrand || cookieBrand;
           if (!brandId) return null;
 
-          const email = credentials.email as string;
+          const email = String(credentials.email).trim().toLowerCase();
           const user = await prisma.user.findFirst({
             where: { email, brandId, active: true },
           });
@@ -74,6 +77,10 @@ const nextAuth = NextAuth({
 
           const valid = await compare(credentials.password as string, user.passwordHash);
           if (!valid) return null;
+
+          const ticket = typeof credentials.ticket === "string" ? credentials.ticket : "";
+          const secondFactorOk = await consumeTicket(user.id, ticket, "login");
+          if (!secondFactorOk) return null;
 
           return {
             id: user.id,

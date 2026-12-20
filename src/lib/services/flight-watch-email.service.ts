@@ -1,5 +1,5 @@
 import { sendEmail, wrapHtmlEmail } from "@/lib/mailer";
-import { getAgencySettings } from "@/lib/brand-context";
+import { getAgencySettings, fromDbBrand } from "@/lib/brand-context";
 import type { FlightWatchBooking } from "@prisma/client";
 import type { FlightChange, WebhookEvent } from "flightbyte";
 
@@ -29,36 +29,11 @@ function changesListHtml(changes: FlightChange[] | undefined) {
     .join("")}</ul>`;
 }
 
-export async function sendFlightWatchCreatedEmail(booking: FlightWatchBooking) {
-  const agency = await getAgencySettings();
-  const companyName = agency?.companyName || "Book to Roam";
-
-  const body = `
-    <p>Hi ${escapeHtml(booking.customerName)},</p>
-    <p>We are watching your flight and will email you automatically when there is a delay, gate change, departure, or arrival update.</p>
-    <p>
-      <strong>Ref:</strong> ${escapeHtml(booking.publicRef)}<br/>
-      <strong>Flight:</strong> ${escapeHtml(flightLabel(booking))}<br/>
-      <strong>Route:</strong> ${escapeHtml(routeLabel(booking))}<br/>
-      ${booking.passengerName ? `<strong>Passenger:</strong> ${escapeHtml(booking.passengerName)}<br/>` : ""}
-      ${booking.pnr ? `<strong>PNR:</strong> ${escapeHtml(booking.pnr)}<br/>` : ""}
-    </p>
-    <p>This is a test tracking notification from ${escapeHtml(companyName)}.</p>
-  `;
-
-  return sendEmail({
-    to: booking.customerEmail,
-    subject: `${companyName}: Flight watch started — ${flightLabel(booking)}`,
-    html: wrapHtmlEmail(body, companyName),
-    template: "flight_watch_created",
-  });
-}
-
 export async function sendFlightWatchUpdateEmail(
   booking: FlightWatchBooking,
   event: WebhookEvent
 ) {
-  const agency = await getAgencySettings();
+  const agency = await getAgencySettings(fromDbBrand(booking.brandId));
   const companyName = agency?.companyName || "Book to Roam";
 
   const statusLabel = event.flight?.status?.label || event.type;
@@ -100,5 +75,7 @@ export async function sendFlightWatchUpdateEmail(
     subject: `${companyName}: ${flightLabel(booking)} — ${subjectSuffix}`.slice(0, 180),
     html: wrapHtmlEmail(body, companyName),
     template: "flight_watch_update",
+    bookingId: booking.bookingId || undefined,
+    brandId: fromDbBrand(booking.brandId),
   });
 }

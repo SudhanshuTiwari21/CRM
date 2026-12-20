@@ -26,7 +26,6 @@ import {
   PanelLeftOpen,
   Compass,
   PlaneTakeoff,
-  Radar,
   Globe2,
   type LucideIcon,
 } from "lucide-react";
@@ -106,16 +105,6 @@ const navSections: NavSection[] = [
       { href: "/settings", label: "Settings", icon: Settings },
     ],
   },
-  {
-    label: "Labs",
-    items: [
-      {
-        href: "/flight-tracking",
-        label: "Test Flight Tracking",
-        icon: Radar,
-      },
-    ],
-  },
 ];
 
 function isPathActive(pathname: string, href: string) {
@@ -124,9 +113,6 @@ function isPathActive(pathname: string, href: string) {
   }
   if (href === "/accounting") {
     return pathname === "/accounting";
-  }
-  if (href === "/flight-tracking") {
-    return pathname === "/flight-tracking" || pathname.startsWith("/flight-tracking/");
   }
   return pathname === href || pathname.startsWith(`${href}/`);
 }
@@ -310,7 +296,7 @@ export function Sidebar() {
             const items = section.items.filter((item) => {
               if (!ready) return false;
               const crmModule = moduleForPath(item.href);
-              if (item.href === "/settings") return can("settings", "view") || can("users", "view");
+              if (item.href === "/settings") return true;
               if (item.href === "/accounting") return can("accounting", "view") || can("payments", "view");
               return crmModule ? can(crmModule, "view") : true;
             });

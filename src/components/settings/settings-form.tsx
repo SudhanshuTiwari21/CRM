@@ -13,7 +13,10 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
 import { SmtpSettings } from "@/components/settings/smtp-settings";
 import { WhatsAppSettings } from "@/components/settings/whatsapp-settings";
+import { FlightTrackerSettings } from "@/components/settings/flight-tracker-settings";
 import { RoleAccessSettings } from "@/components/settings/role-access-settings";
+import { TwoFactorSettings } from "@/components/settings/two-factor-settings";
+import { StepUpChallenge } from "@/components/auth/step-up-challenge";
 import { usePermissions } from "@/components/auth/permissions-provider";
 import { useBranding } from "@/components/branding/branding-provider";
 import { BRANDING_UPDATED_EVENT } from "@/lib/branding";
@@ -60,6 +63,8 @@ export function SettingsForm() {
   const [data, setData] = useState<SettingsData | null>(null);
   const [loading, setLoading] = useState(false);
   const [agency, setAgency] = useState<SettingsData["agency"] | null>(null);
+  const [savedAgency, setSavedAgency] = useState<SettingsData["agency"] | null>(null);
+  const [pendingEmailSave, setPendingEmailSave] = useState<null | { kind: "agency" } | { kind: "smtp"; smtp: { smtpHost: string; smtpPort: number; smtpUser: string; smtpFrom: string } }>(null);
   const [templates, setTemplates] = useState<SettingsData["templates"]>([]);
   const [newUser, setNewUser] = useState({ name: "", email: "", password: "", role: "AGENT" });
   const [msmes, setMsmes] = useState<{ id: string; label: string; number: string }[]>([]);
@@ -71,6 +76,7 @@ export function SettingsForm() {
       .then((d) => {
         setData(d);
         setAgency(d.agency);
+        setSavedAgency(d.agency);
         setTemplates(d.templates);
       });
     fetch("/api/crm/msme")
@@ -115,21 +121,35 @@ export function SettingsForm() {
     }
   }
 
-  async function saveAgency() {
+  function emailChanged(next: { email?: string | null; smtpUser?: string | null; smtpFrom?: string | null }) {
+    if (!savedAgency) return false;
+    return (["email", "smtpUser", "smtpFrom"] as const).some(
+      (field) => String(next[field] ?? "").trim() !== String(savedAgency[field] ?? "").trim()
+    );
+  }
+
+  async function saveAgency(ticket?: string) {
     if (!agency) return;
+    if (!ticket && emailChanged(agency)) {
+      setPendingEmailSave({ kind: "agency" });
+      return;
+    }
     setLoading(true);
     try {
       const res = await fetch("/api/crm/settings", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ agency }),
+        body: JSON.stringify({ agency, twoFactorTicket: ticket }),
       });
-      if (!res.ok) throw new Error("Failed to save");
+      const result = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(result.error || "Failed to save");
+      setSavedAgency(agency);
+      setPendingEmailSave(null);
       toast.success("Agency settings saved");
       refreshBranding();
       window.dispatchEvent(new Event(BRANDING_UPDATED_EVENT));
-    } catch {
-      toast.error("Failed to save settings");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Failed to save settings");
     } finally {
       setLoading(false);
     }
@@ -194,17 +214,21 @@ export function SettingsForm() {
     }
   }
 
+  const canViewSettings = can("settings", "view");
+  const canViewUsers = can("users", "view");
   if (!data || !agency) return <div className="py-8 text-center text-muted-foreground">Loading...</div>;
 
   return (
-    <Tabs defaultValue={can("settings", "view") ? "agency" : "users"}>
+    <Tabs defaultValue={canViewSettings ? "agency" : canViewUsers ? "users" : "security"}>
       <TabsList>
-        {can("settings", "view") && <TabsTrigger value="agency">Agency</TabsTrigger>}
-        {can("settings", "view") && <TabsTrigger value="smtp">Gmail SMTP</TabsTrigger>}
-        {can("settings", "view") && <TabsTrigger value="whatsapp">WhatsApp</TabsTrigger>}
-        {can("settings", "view") && <TabsTrigger value="email">Email Templates</TabsTrigger>}
-        {can("settings", "view") && <TabsTrigger value="webhooks">Webhooks</TabsTrigger>}
-        {can("users", "view") && <TabsTrigger value="users">Users & Roles</TabsTrigger>}
+        {canViewSettings && <TabsTrigger value="agency">Agency</TabsTrigger>}
+        {canViewSettings && <TabsTrigger value="smtp">Gmail SMTP</TabsTrigger>}
+        {canViewSettings && <TabsTrigger value="whatsapp">WhatsApp</TabsTrigger>}
+        {canViewSettings && <TabsTrigger value="flight-tracker">Flight tracker</TabsTrigger>}
+        {canViewSettings && <TabsTrigger value="email">Email Templates</TabsTrigger>}
+        {canViewSettings && <TabsTrigger value="webhooks">Webhooks</TabsTrigger>}
+        {canViewUsers && <TabsTrigger value="users">Users & Roles</TabsTrigger>}
+        <TabsTrigger value="security">Security</TabsTrigger>
       </TabsList>
 
       <TabsContent value="agency">
@@ -326,10 +350,18 @@ export function SettingsForm() {
               </div>
             </div>
             <div className="sm:col-span-2">
-              <Button onClick={saveAgency} disabled={loading}>
+              <Button onClick={() => void saveAgency()} disabled={loading}>
                 {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                 Save Agency Settings
               </Button>
+              {pendingEmailSave?.kind === "agency" && (
+                <div className="mt-4">
+                  <StepUpChallenge
+                    onCancel={() => setPendingEmailSave(null)}
+                    onVerified={(ticket) => saveAgency(ticket)}
+                  />
+                </div>
+              )}
             </div>
           </CardContent>
         </Card>
@@ -342,23 +374,60 @@ export function SettingsForm() {
           smtpUser={agency.smtpUser}
           smtpFrom={agency.smtpFrom}
           onSave={async (smtp) => {
+            const nextAgency = { ...agency, ...smtp };
+            if (emailChanged(nextAgency)) {
+              setPendingEmailSave({ kind: "smtp", smtp });
+              return false;
+            }
             setLoading(true);
             try {
               const res = await fetch("/api/crm/settings", {
                 method: "PATCH",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ agency: { ...agency, ...smtp } }),
+                body: JSON.stringify({ agency: nextAgency }),
               });
-              if (!res.ok) throw new Error("Failed");
-              setAgency({ ...agency, ...smtp });
-              toast.success("SMTP settings saved");
-            } catch {
-              toast.error("Failed to save SMTP settings");
+              const result = await res.json().catch(() => ({}));
+              if (!res.ok) throw new Error(result.error || "Failed");
+              setAgency(nextAgency);
+              setSavedAgency(nextAgency);
+              return true;
+            } catch (error) {
+              toast.error(error instanceof Error ? error.message : "Failed to save SMTP settings");
+              return false;
             } finally {
               setLoading(false);
             }
           }}
         />
+        {pendingEmailSave?.kind === "smtp" && (
+          <div className="mt-4">
+            <StepUpChallenge
+              onCancel={() => setPendingEmailSave(null)}
+              onVerified={async (ticket) => {
+                const smtp = pendingEmailSave.smtp;
+                const nextAgency = { ...agency, ...smtp };
+                setLoading(true);
+                try {
+                  const res = await fetch("/api/crm/settings", {
+                    method: "PATCH",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ agency: nextAgency, twoFactorTicket: ticket }),
+                  });
+                  const result = await res.json().catch(() => ({}));
+                  if (!res.ok) throw new Error(result.error || "Failed");
+                  setAgency(nextAgency);
+                  setSavedAgency(nextAgency);
+                  setPendingEmailSave(null);
+                  toast.success("SMTP settings saved");
+                } catch (error) {
+                  toast.error(error instanceof Error ? error.message : "Failed to save SMTP settings");
+                } finally {
+                  setLoading(false);
+                }
+              }}
+            />
+          </div>
+        )}
       </TabsContent>
 
       <TabsContent value="whatsapp">
@@ -384,6 +453,10 @@ export function SettingsForm() {
             }
           }}
         />
+      </TabsContent>
+
+      <TabsContent value="flight-tracker">
+        <FlightTrackerSettings />
       </TabsContent>
 
       <TabsContent value="email">
@@ -456,16 +529,20 @@ export function SettingsForm() {
                 {agency.holdModeEnabled ? "Enabled" : "Disabled"}
               </Button>
             </div>
-            <Button onClick={saveAgency} disabled={loading}>Save Webhook Settings</Button>
+            <Button onClick={() => void saveAgency()} disabled={loading}>Save Webhook Settings</Button>
           </CardContent>
         </Card>
       </TabsContent>
 
-      {can("users", "view") && (
+      {canViewUsers && (
         <TabsContent value="users">
           <RoleAccessSettings />
         </TabsContent>
       )}
+
+      <TabsContent value="security">
+        <TwoFactorSettings />
+      </TabsContent>
     </Tabs>
   );
 }

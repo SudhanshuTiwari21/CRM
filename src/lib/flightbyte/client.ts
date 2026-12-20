@@ -1,15 +1,46 @@
 import { FlightByte } from "flightbyte";
+import { fromDbBrand, getAgencySettings } from "@/lib/brand-context";
+import type { BrandId } from "@/lib/branding";
+import type { CrmBrand } from "@prisma/client";
 
-export function getFlightByteApiKey() {
+function envFlightByteApiKey() {
   return process.env.FLIGHTBYTE_KEY?.trim() || process.env.FLIGHTBYTE_API_KEY?.trim() || "";
 }
 
-export function requireFlightByteClient() {
-  const apiKey = getFlightByteApiKey();
+export async function getFlightByteApiKey(brandId?: BrandId | CrmBrand) {
+  const brand = brandId
+    ? brandId === "TECHRECOIL" || brandId === "BOOK_TO_ROAM"
+      ? fromDbBrand(brandId)
+      : brandId
+    : undefined;
+  const agency = await getAgencySettings(brand);
+  const fromSettings = agency.flightByteApiKey?.trim() || "";
+  if (fromSettings) return fromSettings;
+  return envFlightByteApiKey();
+}
+
+export async function getFlightTrackerStatus(brandId?: BrandId | CrmBrand) {
+  const brand = brandId
+    ? brandId === "TECHRECOIL" || brandId === "BOOK_TO_ROAM"
+      ? fromDbBrand(brandId)
+      : brandId
+    : undefined;
+  const agency = await getAgencySettings(brand);
+  const settingsKey = agency.flightByteApiKey?.trim() || "";
+  const envKey = envFlightByteApiKey();
+  const apiKey = settingsKey || envKey;
+  return {
+    configured: Boolean(apiKey),
+    hasSettingsKey: Boolean(settingsKey),
+    hasEnvKey: Boolean(envKey),
+    keyHint: settingsKey ? `••••${settingsKey.slice(-4)}` : envKey ? "Using environment key" : null,
+  };
+}
+
+export async function requireFlightByteClient(brandId?: BrandId | CrmBrand) {
+  const apiKey = await getFlightByteApiKey(brandId);
   if (!apiKey) {
-    throw new Error(
-      "FlightByte API key is not configured. Set FLIGHTBYTE_KEY in your environment."
-    );
+    throw new Error("Flight tracker API key is not configured in Settings.");
   }
   return new FlightByte({ apiKey });
 }

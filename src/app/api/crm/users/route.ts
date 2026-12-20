@@ -5,6 +5,7 @@ import { z } from "zod";
 import { handleApiError, jsonOk, jsonError } from "@/lib/api-utils";
 import { getActiveDbBrand } from "@/lib/brand-context";
 import { ensureDefaultRoles } from "@/lib/role-access";
+import { consumeTicket } from "@/lib/passkey-2fa";
 
 const createUserSchema = z.object({
   name: z.string().min(2),
@@ -27,6 +28,7 @@ export async function GET() {
         role: true,
         roleId: true,
         active: true,
+        _count: { select: { passkeys: true } },
         createdAt: true,
         crmRole: { select: { id: true, name: true, systemKey: true } },
       },
@@ -40,9 +42,13 @@ export async function GET() {
 
 export async function POST(request: Request) {
   try {
-    await requirePermission("users", "edit");
+    const session = await requirePermission("users", "edit");
     const body = await request.json();
     const data = createUserSchema.parse(body);
+    const ticket = typeof body?.twoFactorTicket === "string" ? body.twoFactorTicket : "";
+    if (!(await consumeTicket(session.user.id, ticket, "stepup"))) {
+      return jsonError("Confirm with a passkey or email code before creating a login", 403);
+    }
     const brandId = await getActiveDbBrand();
     await ensureDefaultRoles(brandId);
 

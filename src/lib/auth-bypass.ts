@@ -1,11 +1,9 @@
 import type { Session } from "next-auth";
 import type { CrmBrand, UserRole } from "@prisma/client";
 import { prisma } from "@/lib/db";
+import { isAuthDisabled } from "@/lib/auth-flag";
 
-/** Auth is off unless DISABLE_AUTH=false (demo default). */
-export function isAuthDisabled() {
-  return process.env.DISABLE_AUTH !== "false";
-}
+export { isAuthDisabled };
 
 const bypassCache = new Map<CrmBrand, Session>();
 

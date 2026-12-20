@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/db";
 import { getAgencySettings } from "@/lib/brand-context";
+import type { BrandId } from "@/lib/branding";
 
 export interface SmtpConfig {
   host: string;
@@ -15,8 +16,8 @@ function normalizeAppPassword(pass: string) {
   return pass.replace(/\s/g, "");
 }
 
-export async function getSmtpConfig(): Promise<SmtpConfig> {
-  const agency = await getAgencySettings();
+export async function getSmtpConfig(brandId?: BrandId): Promise<SmtpConfig> {
+  const agency = await getAgencySettings(brandId);
 
   const host = agency?.smtpHost || process.env.SMTP_HOST || "smtp.gmail.com";
   const port = agency?.smtpPort || parseInt(process.env.SMTP_PORT || "587", 10);

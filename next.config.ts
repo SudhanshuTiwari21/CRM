@@ -1,15 +1,14 @@
 import type { NextConfig } from "next";
 
-// Auth off by default for client demos. Set DISABLE_AUTH=false on Vercel to require login.
-const authDisabled = process.env.DISABLE_AUTH !== "false";
+// Login is required unless DISABLE_AUTH=true is set for a demo.
+const authDisabled = process.env.DISABLE_AUTH === "true";
 
 const nextConfig: NextConfig = {
   allowedDevOrigins: ["*.ngrok-free.app", "*.ngrok.io", "*.ngrok.app"],
   serverExternalPackages: ["unpdf"],
   env: {
     DISABLE_AUTH: authDisabled ? "true" : "false",
-    NEXT_PUBLIC_DISABLE_AUTH:
-      process.env.NEXT_PUBLIC_DISABLE_AUTH !== "false" ? "true" : "false",
+    NEXT_PUBLIC_DISABLE_AUTH: authDisabled ? "true" : "false",
   },
   experimental: {
     serverActions: {
