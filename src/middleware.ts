@@ -52,10 +52,14 @@ function isProtectedPath(pathname: string) {
   return isUnprefixedCrmPath(pathname);
 }
 
+function publicOrigin(req: NextRequest) {
+  const host = req.headers.get("x-forwarded-host") || req.headers.get("host") || req.nextUrl.host;
+  const proto = req.headers.get("x-forwarded-proto") || (host.startsWith("localhost") || host.startsWith("127.0.0.1") ? "http" : "https");
+  return `${proto}://${host}`;
+}
+
 function loginRedirect(req: NextRequest, slug: BrandSlug) {
-  const url = req.nextUrl.clone();
-  url.pathname = loginPathForSlug(slug);
-  url.search = "";
+  const url = new URL(loginPathForSlug(slug), publicOrigin(req));
   url.searchParams.set("callbackUrl", `${req.nextUrl.pathname}${req.nextUrl.search}`);
   return withBrandCookie(NextResponse.redirect(url), slug);
 }
@@ -89,14 +93,14 @@ export default auth((req) => {
   }
 
   if (pathname === "/login") {
-    const url = req.nextUrl.clone();
-    url.pathname = `/${slugFromCookie(req)}/login`;
+    const url = new URL(`/${slugFromCookie(req)}/login`, publicOrigin(req));
+    url.search = req.nextUrl.search;
     return NextResponse.redirect(url);
   }
 
   if (isUnprefixedCrmPath(pathname)) {
-    const url = req.nextUrl.clone();
-    url.pathname = `/${slugFromCookie(req)}${pathname}`;
+    const url = new URL(`/${slugFromCookie(req)}${pathname}`, publicOrigin(req));
+    url.search = req.nextUrl.search;
     return NextResponse.redirect(url);
   }
 
