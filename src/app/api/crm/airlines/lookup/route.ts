@@ -1,12 +1,11 @@
-import { auth } from "@/lib/auth";
+import { requireAnyPermission } from "@/lib/auth";
 import { findAirlineProfileByName } from "@/lib/services/airline.service";
 import { getAirlineLogoUrl } from "@/lib/airline-logo";
 import { handleApiError, jsonOk, jsonError } from "@/lib/api-utils";
 
 export async function GET(request: Request) {
   try {
-    const session = await auth();
-    if (!session?.user) return jsonError("Unauthorized", 401);
+    await requireAnyPermission([{"module":"airlines","action":"view"},{"module":"bookings","action":"create"}]);
 
     const { searchParams } = new URL(request.url);
     const name = searchParams.get("name")?.trim();

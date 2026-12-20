@@ -1,12 +1,11 @@
-import { auth } from "@/lib/auth";
+import { requirePermission } from "@/lib/auth";
 import { convertLeadSchema } from "@/lib/validators/lead";
 import { convertLeadToCustomer } from "@/lib/services/lead.service";
 import { handleApiError, jsonOk, jsonError } from "@/lib/api-utils";
 
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const session = await auth();
-    if (!session?.user) return jsonError("Unauthorized", 401);
+    const session = await requirePermission("leads", "edit");
 
     const { id } = await params;
     const body = await request.json().catch(() => ({}));

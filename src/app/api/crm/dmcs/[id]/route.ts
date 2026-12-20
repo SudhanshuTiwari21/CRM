@@ -1,4 +1,4 @@
-import { auth } from "@/lib/auth";
+import { requirePermission } from "@/lib/auth";
 import { jsonError, jsonOk, handleApiError } from "@/lib/api-utils";
 import { dmcProfileUpdateSchema } from "@/lib/validators/dmc";
 import {
@@ -11,8 +11,7 @@ type Params = { params: Promise<{ id: string }> };
 
 export async function GET(_request: Request, { params }: Params) {
   try {
-    const session = await auth();
-    if (!session?.user) return jsonError("Unauthorized", 401);
+    await requirePermission("dmcs", "view");
 
     const { id } = await params;
     const dmc = await getDmcProfile(id);
@@ -25,8 +24,7 @@ export async function GET(_request: Request, { params }: Params) {
 
 export async function PATCH(request: Request, { params }: Params) {
   try {
-    const session = await auth();
-    if (!session?.user) return jsonError("Unauthorized", 401);
+    await requirePermission("dmcs", "edit");
 
     const { id } = await params;
     const body = await request.json();
@@ -40,8 +38,7 @@ export async function PATCH(request: Request, { params }: Params) {
 
 export async function DELETE(_request: Request, { params }: Params) {
   try {
-    const session = await auth();
-    if (!session?.user) return jsonError("Unauthorized", 401);
+    await requirePermission("dmcs", "delete");
 
     const { id } = await params;
     await deleteDmcProfile(id);

@@ -1,12 +1,11 @@
-import { auth } from "@/lib/auth";
+import { requirePermission } from "@/lib/auth";
 import { handleApiError, jsonOk, jsonError } from "@/lib/api-utils";
 import { parseUploadedTicket } from "@/lib/services/ticket-upload.service";
 import type { ParsedProductType } from "@/lib/services/ticket-parse.service";
 
 export async function POST(request: Request) {
   try {
-    const session = await auth();
-    if (!session?.user) return jsonError("Unauthorized", 401);
+    await requirePermission("bookings", "create");
 
     const formData = await request.formData();
     const file = formData.get("file");

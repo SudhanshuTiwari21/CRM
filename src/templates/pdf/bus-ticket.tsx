@@ -35,7 +35,7 @@ export function BusTicketPDF({ agency, booking, bus, passengers, logoSrc }: Prop
       <Page size="A4" style={styles.page}>
         <View style={styles.header}>
           {logoSrc ? (
-            <PdfLogo src={logoSrc} square={brandUsesSquareLogo(agency.companyName)} />
+            <PdfLogo src={logoSrc} square={brandUsesSquareLogo(agency.companyName, agency.logoUrl)} />
           ) : (
             <Text style={styles.title}>{agency.companyName}</Text>
           )}

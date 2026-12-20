@@ -1,13 +1,14 @@
 import { prisma } from "@/lib/db";
 import type { CreditTransactionType } from "@prisma/client";
+import { getActiveDbBrand } from "@/lib/brand-context";
 
 function round2(n: number) {
   return Math.round(n * 100) / 100;
 }
 
 export async function getCustomerCreditSummary(customerId: string) {
-  const customer = await prisma.customer.findUnique({
-    where: { id: customerId },
+  const customer = await prisma.customer.findFirst({
+    where: { id: customerId, brandId: await getActiveDbBrand() },
     select: {
       id: true,
       name: true,
@@ -61,7 +62,9 @@ export async function recordCreditTransaction(params: {
   note?: string;
   createdById?: string;
 }) {
-  const customer = await prisma.customer.findUnique({ where: { id: params.customerId } });
+  const customer = await prisma.customer.findFirst({
+    where: { id: params.customerId, brandId: await getActiveDbBrand() },
+  });
   if (!customer) throw new Error("Customer not found");
 
   const delta =

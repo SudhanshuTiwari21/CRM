@@ -39,6 +39,7 @@ export const flightSegmentSchema = z.object({
       })
     )
     .optional(),
+  connectionAfter: z.boolean().optional(),
 });
 
 export const flightPassengerSchema = z.object({

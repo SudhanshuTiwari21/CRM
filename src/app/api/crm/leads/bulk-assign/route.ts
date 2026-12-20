@@ -1,12 +1,11 @@
-import { auth } from "@/lib/auth";
+import { requirePermission } from "@/lib/auth";
 import { bulkAssignLeadsSchema } from "@/lib/validators/lead";
 import { bulkAssignLeads } from "@/lib/services/lead.service";
 import { handleApiError, jsonOk, jsonError } from "@/lib/api-utils";
 
 export async function POST(request: Request) {
   try {
-    const session = await auth();
-    if (!session?.user) return jsonError("Unauthorized", 401);
+    const session = await requirePermission("leads", "edit");
 
     const body = await request.json();
     const data = bulkAssignLeadsSchema.parse(body);

@@ -26,7 +26,11 @@ import { computeAmountDue, sumPaidPayments } from "@/lib/payment-utils";
 import { flightFieldsWithDeparture, maybeSendImmediateCheckInAssistanceAlert } from "./checkin-assistance.service";
 import { fromDbAddonType, toDbAddonType } from "@/lib/flight-addon";
 import { formatCompanyBillingName, formatCustomerName } from "@/lib/utils";
-import { updateExistingCustomerFromBooking } from "./customer.service";
+import {
+  createBusinessCustomerFromBooking,
+  updateExistingCustomerFromBooking,
+  upsertCustomerFromBooking,
+} from "./customer.service";
 import type { CashCustomerSnapshot, CashBillTo } from "@/lib/cash-customer";
 import { parseCashCustomerSnapshot } from "@/lib/cash-customer";
 import { upsertHotelProfile } from "./hotel.service";
@@ -67,13 +71,15 @@ export async function updateBookingAsAdmin(
   input: AdminBookingUpdateInput,
   userId: string
 ) {
-  const booking = await prisma.booking.findUnique({
-    where: { id: bookingId },
+  const { getActiveDbBrand } = await import("@/lib/brand-context");
+  const booking = await prisma.booking.findFirst({
+    where: { id: bookingId, brandId: await getActiveDbBrand() },
     include: { flightBooking: true, hotelBooking: true, visaBooking: true, customer: true, payments: true },
   });
   if (!booking) throw new Error("Booking not found");
 
-  if (booking.billingType === "CASH") {
+  const convertingToLedger = input.ledgerMode === "EXISTING" || input.ledgerMode === "NEW";
+  if (booking.billingType === "CASH" && !convertingToLedger) {
     const nextAmount =
       input.totalAmount !== undefined ? Number(input.totalAmount) : Number(booking.totalAmount);
     const existingSnap = parseCashCustomerSnapshot(booking.metadata);
@@ -95,7 +101,53 @@ export async function updateBookingAsAdmin(
 
   if (input.customer) {
     const snapshot = buildCustomerSnapshot(input.customer);
-    if (booking.billingType === "CASH") {
+    const customerUpdate = {
+      name: snapshot.name,
+      phone: snapshot.phone,
+      email: snapshot.email || undefined,
+      pan: snapshot.pan || undefined,
+      gstin: snapshot.gstin || undefined,
+      address: snapshot.address || undefined,
+      city: snapshot.city || undefined,
+      state: snapshot.state || undefined,
+      pincode: snapshot.pincode || undefined,
+    };
+
+    if (input.ledgerMode === "EXISTING" || input.ledgerMode === "NEW") {
+      if (booking.paymentStatus === "ON_CREDIT" && input.customerId !== booking.customerId) {
+        throw new Error("Customer cannot be changed while this booking is on credit");
+      }
+
+      let nextCustomerId = booking.customerId;
+      if (input.ledgerMode === "EXISTING") {
+        if (!input.customerId) throw new Error("Select a customer");
+        const selected = await prisma.customer.findFirst({
+          where: { id: input.customerId, brandId: booking.brandId },
+        });
+        if (!selected) throw new Error("Selected customer not found");
+        nextCustomerId = selected.id;
+        await updateExistingCustomerFromBooking(nextCustomerId, customerUpdate);
+      } else if (input.ledgerBillTo === "COMPANY") {
+        const created = await createBusinessCustomerFromBooking({
+          ...customerUpdate,
+          name: input.customer.name.trim(),
+          contactPerson: input.customerContactPerson,
+        });
+        nextCustomerId = created.id;
+      } else {
+        const created = await upsertCustomerFromBooking(customerUpdate);
+        nextCustomerId = created.id;
+      }
+
+      bookingData.customerId = nextCustomerId;
+      bookingData.billingType = "LEDGER";
+      if (nextCustomerId !== booking.customerId) {
+        await prisma.customerCreditTransaction.updateMany({
+          where: { bookingId: booking.id },
+          data: { customerId: nextCustomerId },
+        });
+      }
+    } else if (booking.billingType === "CASH") {
       const existingMeta =
         booking.metadata && typeof booking.metadata === "object"
           ? (booking.metadata as Record<string, unknown>)
@@ -104,17 +156,7 @@ export async function updateBookingAsAdmin(
       const billTo = existingSnap?.billTo || "INDIVIDUAL";
       bookingData.metadata = { ...existingMeta, cashCustomer: buildCustomerSnapshot(input.customer, billTo) };
     } else {
-      await updateExistingCustomerFromBooking(booking.customerId, {
-        name: snapshot.name,
-        phone: snapshot.phone,
-        email: snapshot.email || undefined,
-        pan: snapshot.pan || undefined,
-        gstin: snapshot.gstin || undefined,
-        address: snapshot.address || undefined,
-        city: snapshot.city || undefined,
-        state: snapshot.state || undefined,
-        pincode: snapshot.pincode || undefined,
-      });
+      await updateExistingCustomerFromBooking(booking.customerId, customerUpdate);
     }
   }
 
@@ -676,8 +718,9 @@ export async function updateBookingAsAdmin(
 }
 
 export async function deleteBookingWithRenumber(bookingId: string, userId: string) {
-  const booking = await prisma.booking.findUnique({
-    where: { id: bookingId },
+  const { getActiveDbBrand } = await import("@/lib/brand-context");
+  const booking = await prisma.booking.findFirst({
+    where: { id: bookingId, brandId: await getActiveDbBrand() },
     include: { documents: true, customer: true },
   });
   if (!booking) throw new Error("Booking not found");

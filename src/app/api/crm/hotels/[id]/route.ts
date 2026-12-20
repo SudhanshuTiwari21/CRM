@@ -1,4 +1,4 @@
-import { auth } from "@/lib/auth";
+import { requirePermission } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { getHotelProfile } from "@/lib/services/hotel.service";
 import { hotelProfileUpdateSchema, normalizeHotelEmails } from "@/lib/validators/hotel";
@@ -6,8 +6,7 @@ import { handleApiError, jsonOk, jsonError } from "@/lib/api-utils";
 
 export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const session = await auth();
-    if (!session?.user) return jsonError("Unauthorized", 401);
+    await requirePermission("hotels", "view");
 
     const { id } = await params;
     const hotel = await getHotelProfile(id);
@@ -20,8 +19,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
 
 export async function PATCH(request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const session = await auth();
-    if (!session?.user) return jsonError("Unauthorized", 401);
+    await requirePermission("hotels", "edit");
 
     const { id } = await params;
     const existing = await prisma.hotelProfile.findUnique({ where: { id } });

@@ -37,7 +37,9 @@ import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { useBranding } from "@/components/branding/branding-provider";
-import { BRAND_OPTIONS, type BrandId, type BrandPreset } from "@/lib/branding";
+import { usePermissions } from "@/components/auth/permissions-provider";
+import { moduleForPath } from "@/lib/permissions";
+import { stripCrmPrefix } from "@/lib/crm-path";
 
 const SIDEBAR_COLLAPSED_KEY = "crm-sidebar-collapsed";
 const SIDEBAR_EXPANDED_WIDTH = 248;
@@ -134,105 +136,38 @@ function isGroupActive(pathname: string, item: NavItem) {
   return item.children?.some((child) => isPathActive(pathname, child.href)) ?? false;
 }
 
-function BrandLogo({ brand, collapsed }: Readonly<{ brand: BrandPreset; collapsed: boolean }>) {
-  if (brand.id === "techrecoil") {
+function BrandLogo({
+  logoSrc,
+  label,
+  collapsed,
+}: Readonly<{ logoSrc: string; label: string; collapsed: boolean }>) {
+  const [wide, setWide] = useState(true);
+
+  if (collapsed) {
     return (
-      <div className={cn("flex items-center", collapsed ? "justify-center" : "gap-3 px-1")}>
-        <img
-          src={brand.logoSrc}
-          alt={brand.label}
-          className="h-9 w-9 shrink-0 rounded-md object-cover ring-1 ring-white/15"
-        />
-        {!collapsed && (
-          <div className="min-w-0">
-            <p className="truncate text-[13px] font-semibold tracking-tight text-sidebar-foreground">
-              TechRecoil
-            </p>
-            <p className="truncate text-[11px] text-sidebar-foreground/50">Travel CRM</p>
-          </div>
-        )}
+      <div className="flex h-9 w-9 items-center justify-center">
+        <img src={logoSrc} alt={label} className="max-h-9 max-w-9 object-contain" />
       </div>
     );
   }
 
-  if (collapsed) {
-    return (
-      <div className="flex justify-center">
-        <div className="relative h-9 w-9 overflow-hidden rounded-md ring-1 ring-white/10">
-          <img
-            src={brand.logoSrc}
-            alt={brand.label}
-            className="absolute left-1/2 top-1/2 h-[72px] w-[72px] max-w-none -translate-x-1/2 -translate-y-1/2 object-contain"
-          />
+  return (
+    <div className="flex min-w-0 items-center gap-2.5 px-1">
+      <img
+        src={logoSrc}
+        alt={label}
+        onLoad={(event) => {
+          const image = event.currentTarget;
+          setWide(image.naturalWidth / Math.max(image.naturalHeight, 1) >= 1.8);
+        }}
+        className={cn("h-10 w-auto object-contain object-left", wide ? "max-w-[168px]" : "max-w-10")}
+      />
+      {!wide && (
+        <div className="min-w-0">
+          <p className="truncate text-[13px] font-semibold tracking-tight text-sidebar-foreground">{label}</p>
+          <p className="truncate text-[11px] text-sidebar-foreground/50">Travel CRM</p>
         </div>
-      </div>
-    );
-  }
-
-  return (
-    <div className="flex items-center gap-3 px-1">
-      <div className="relative h-9 w-[168px] overflow-hidden">
-        <img
-          src={brand.logoSrc}
-          alt={brand.label}
-          className="absolute left-1/2 top-1/2 h-[92px] w-[92px] max-w-none -translate-x-1/2 -translate-y-1/2 object-contain"
-        />
-      </div>
-    </div>
-  );
-}
-
-function BrandToggle({ collapsed }: Readonly<{ collapsed: boolean }>) {
-  const { brandId, setBrandId } = useBranding();
-
-  if (collapsed) {
-    return (
-      <div className="flex flex-col gap-1 px-2">
-        {BRAND_OPTIONS.map((option) => {
-          const active = brandId === option.id;
-          return (
-            <button
-              key={option.id}
-              type="button"
-              title={option.label}
-              onClick={() => setBrandId(option.id as BrandId)}
-              className={cn(
-                "rounded-md px-1 py-1 text-[10px] font-semibold tracking-wide",
-                active
-                  ? "bg-white text-slate-900"
-                  : "text-sidebar-foreground/55 hover:bg-white/5 hover:text-sidebar-foreground"
-              )}
-            >
-              {option.shortLabel}
-            </button>
-          );
-        })}
-      </div>
-    );
-  }
-
-  return (
-    <div className="px-3">
-      <div className="grid grid-cols-2 rounded-lg bg-white/5 p-0.5 ring-1 ring-white/10">
-        {BRAND_OPTIONS.map((option) => {
-          const active = brandId === option.id;
-          return (
-            <button
-              key={option.id}
-              type="button"
-              onClick={() => setBrandId(option.id as BrandId)}
-              className={cn(
-                "rounded-md px-2 py-1.5 text-[11px] font-medium tracking-wide transition-colors",
-                active
-                  ? "bg-white text-slate-900 shadow-sm"
-                  : "text-sidebar-foreground/60 hover:bg-white/5 hover:text-sidebar-foreground"
-              )}
-            >
-              {option.shortLabel}
-            </button>
-          );
-        })}
-      </div>
+      )}
     </div>
   );
 }
@@ -277,10 +212,11 @@ function NavLink({
 }
 
 export function Sidebar() {
-  const pathname = usePathname();
+  const pathname = stripCrmPrefix(usePathname());
   const { data: session } = useSession();
   const { theme, setTheme } = useTheme();
-  const { brand } = useBranding();
+  const { brand, crmHref, loginPath } = useBranding();
+  const { can, ready, roleName } = usePermissions();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [accountingOpen, setAccountingOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
@@ -356,7 +292,7 @@ export function Sidebar() {
           )}
         >
           <div className={cn("min-w-0", !compact && "flex-1")}>
-            <BrandLogo brand={brand} collapsed={compact} />
+            <BrandLogo logoSrc={brand.logoSrc} label={brand.label} collapsed={compact} />
           </div>
           <button
             type="button"
@@ -369,12 +305,17 @@ export function Sidebar() {
           </button>
         </div>
 
-        <div className="pb-3">
-          <BrandToggle collapsed={compact} />
-        </div>
-
         <nav className={cn("flex-1 overflow-y-auto pb-4", compact ? "space-y-3 px-2" : "space-y-5 px-3")}>
-          {navSections.map((section) => (
+          {navSections.map((section) => {
+            const items = section.items.filter((item) => {
+              if (!ready) return false;
+              const crmModule = moduleForPath(item.href);
+              if (item.href === "/settings") return can("settings", "view") || can("users", "view");
+              if (item.href === "/accounting") return can("accounting", "view") || can("payments", "view");
+              return crmModule ? can(crmModule, "view") : true;
+            });
+            if (items.length === 0) return null;
+            return (
             <div key={section.label}>
               {!compact && (
                 <p className="mb-1.5 px-2.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-sidebar-foreground/35">
@@ -382,7 +323,7 @@ export function Sidebar() {
                 </p>
               )}
               <div className="space-y-0.5">
-                {section.items.map((item) => {
+                {items.map((item) => {
                   const hasChildren = Boolean(item.children?.length);
                   const active = isPathActive(pathname, item.href);
                   const groupActive = isGroupActive(pathname, item);
@@ -392,7 +333,7 @@ export function Sidebar() {
                     return (
                       <NavLink
                         key={item.href}
-                        href={item.href}
+                        href={crmHref(item.href)}
                         label={item.label}
                         icon={item.icon}
                         active={active}
@@ -406,7 +347,7 @@ export function Sidebar() {
                     return (
                       <div key={item.href} className="space-y-0.5">
                         <NavLink
-                          href={item.href}
+                          href={crmHref(item.href)}
                           label={item.label}
                           icon={item.icon}
                           active={active || groupActive}
@@ -416,7 +357,7 @@ export function Sidebar() {
                         {item.children!.map((child) => (
                           <NavLink
                             key={child.href}
-                            href={child.href}
+                            href={crmHref(child.href)}
                             label={child.label}
                             icon={child.icon}
                             active={isPathActive(pathname, child.href)}
@@ -433,7 +374,7 @@ export function Sidebar() {
                       <div className="flex items-center">
                         <div className="min-w-0 flex-1">
                           <NavLink
-                            href={item.href}
+                            href={crmHref(item.href === "/accounting" && !can("accounting", "view") ? "/payments" : item.href)}
                             label={item.label}
                             icon={item.icon}
                             active={active}
@@ -459,10 +400,16 @@ export function Sidebar() {
                       </div>
                       {expanded && (
                         <div className="ml-4 mt-0.5 space-y-0.5 border-l border-white/10 pl-2">
-                          {item.children!.map((child) => (
+                          {item.children!
+                            .filter((child) => {
+                              if (!ready) return false;
+                              const crmModule = moduleForPath(child.href);
+                              return crmModule ? can(crmModule, "view") : true;
+                            })
+                            .map((child) => (
                             <NavLink
                               key={child.href}
-                              href={child.href}
+                              href={crmHref(child.href)}
                               label={child.label}
                               icon={child.icon}
                               active={isPathActive(pathname, child.href)}
@@ -477,7 +424,8 @@ export function Sidebar() {
                 })}
               </div>
             </div>
-          ))}
+            );
+          })}
         </nav>
 
         <div className="border-t border-sidebar-border p-2">
@@ -494,7 +442,7 @@ export function Sidebar() {
                     {session?.user?.name}
                   </p>
                   <p className="truncate text-[11px] capitalize text-sidebar-foreground/45">
-                    {session?.user?.role?.toLowerCase()}
+                    {roleName || session?.user?.role?.toLowerCase()}
                   </p>
                 </div>
                 <Button
@@ -510,7 +458,7 @@ export function Sidebar() {
                     variant="ghost"
                     size="icon"
                     className="h-8 w-8 text-sidebar-foreground/55 hover:bg-white/10 hover:text-sidebar-foreground"
-                    onClick={() => signOut({ callbackUrl: "/login" })}
+                    onClick={() => signOut({ callbackUrl: loginPath })}
                   >
                     <LogOut className="h-3.5 w-3.5" />
                   </Button>
@@ -534,7 +482,7 @@ export function Sidebar() {
                   variant="ghost"
                   size="icon"
                   className="h-8 w-8 text-sidebar-foreground/55 hover:bg-white/10 hover:text-sidebar-foreground"
-                  onClick={() => signOut({ callbackUrl: "/login" })}
+                  onClick={() => signOut({ callbackUrl: loginPath })}
                   title="Sign out"
                 >
                   <LogOut className="h-3.5 w-3.5" />

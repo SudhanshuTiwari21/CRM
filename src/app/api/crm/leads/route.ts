@@ -1,4 +1,4 @@
-import { auth } from "@/lib/auth";
+import { requirePermission } from "@/lib/auth";
 import { createLeadSchema } from "@/lib/validators/lead";
 import { createLead, listLeads } from "@/lib/services/lead.service";
 import { handleApiError, jsonOk, jsonError } from "@/lib/api-utils";
@@ -7,8 +7,7 @@ import type { LeadServiceType, LeadStatus, LeadTemperature } from "@prisma/clien
 
 export async function GET(request: Request) {
   try {
-    const session = await auth();
-    if (!session?.user) return jsonError("Unauthorized", 401);
+    const session = await requirePermission("leads", "view");
 
     const { searchParams } = new URL(request.url);
     const assignee = searchParams.get("assignee") || "ALL";
@@ -34,8 +33,7 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const session = await auth();
-    if (!session?.user) return jsonError("Unauthorized", 401);
+    const session = await requirePermission("leads", "create");
 
     const body = await request.json();
     const data = createLeadSchema.parse(body);

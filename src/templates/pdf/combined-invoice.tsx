@@ -279,7 +279,7 @@ export function CombinedInvoicePDF({ agency, entries, logoSrc, invoiceNo }: Prop
         <View style={styles.headerRow}>
           <View style={styles.companyBlock}>
             {logoSrc ? (
-              <PdfLogo src={logoSrc} variant="invoice" square={brandUsesSquareLogo(agency.companyName)} />
+              <PdfLogo src={logoSrc} variant="invoice" square={brandUsesSquareLogo(agency.companyName, agency.logoUrl)} />
             ) : (
               <Text style={styles.companyName}>{agency.companyName}</Text>
             )}

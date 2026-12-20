@@ -1,13 +1,12 @@
 import { NextResponse } from "next/server";
-import { auth } from "@/lib/auth";
+import { requirePermission, requireAnyPermission } from "@/lib/auth";
 import { listAirlineProfiles, upsertAirlineProfile } from "@/lib/services/airline.service";
 import { airlineProfileSchema } from "@/lib/validators/airline";
 import { handleApiError, jsonError, jsonOk } from "@/lib/api-utils";
 
 export async function GET(request: Request) {
   try {
-    const session = await auth();
-    if (!session?.user) return jsonError("Unauthorized", 401);
+    await requireAnyPermission([{"module":"airlines","action":"view"},{"module":"bookings","action":"create"}]);
 
     const { searchParams } = new URL(request.url);
     const search = searchParams.get("search") || undefined;
@@ -20,8 +19,7 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const session = await auth();
-    if (!session?.user) return jsonError("Unauthorized", 401);
+    await requirePermission("airlines", "create");
 
     const body = await request.json();
     const input = airlineProfileSchema.parse(body);

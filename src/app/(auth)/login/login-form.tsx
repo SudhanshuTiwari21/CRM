@@ -11,25 +11,33 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { toast } from "sonner";
 import { useBranding } from "@/components/branding/branding-provider";
 import { cn } from "@/lib/utils";
+import { brandIdFromSlug, dashboardPathForSlug, withCrmPrefix, type BrandSlug } from "@/lib/crm-path";
 
-function safeCallbackPath(raw: string | null) {
-  if (!raw) return "/dashboard";
-  if (raw.startsWith("/") && !raw.startsWith("//")) return raw;
-  try {
-    const url = new URL(raw);
-    return url.pathname + url.search;
-  } catch {
-    return "/dashboard";
+function safeCallbackPath(raw: string | null, slug: BrandSlug) {
+  const fallback = dashboardPathForSlug(slug);
+  if (!raw) return fallback;
+  let path = raw;
+  if (!(raw.startsWith("/") && !raw.startsWith("//"))) {
+    try {
+      const url = new URL(raw);
+      path = url.pathname + url.search;
+    } catch {
+      return fallback;
+    }
   }
+  if (path.startsWith(`/${slug}/`)) return path;
+  if (path.startsWith("/btr/") || path.startsWith("/tr/")) return fallback;
+  return withCrmPrefix(slug, path);
 }
 
-export function LoginForm() {
+export function LoginForm({ brandSlug }: { brandSlug: BrandSlug }) {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const callbackUrl = safeCallbackPath(searchParams.get("callbackUrl"));
+  const callbackUrl = safeCallbackPath(searchParams.get("callbackUrl"), brandSlug);
   const [loading, setLoading] = useState(false);
   const { brand } = useBranding();
-  const isTechrecoil = brand.id === "techrecoil";
+  const isTechrecoil = brandSlug === "tr";
+  const dbBrand = brandIdFromSlug(brandSlug) === "techrecoil" ? "TECHRECOIL" : "BOOK_TO_ROAM";
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -42,6 +50,7 @@ export function LoginForm() {
     const result = await signIn("credentials", {
       email,
       password,
+      brand: dbBrand,
       redirect: false,
     });
 
@@ -67,15 +76,11 @@ export function LoginForm() {
     >
       <Card className="w-full max-w-md shadow-xl">
         <CardHeader className="space-y-4 text-center">
-          <div className="mx-auto flex items-center justify-center">
+          <div className="mx-auto flex h-16 items-center justify-center">
             <img
               src={brand.logoSrc}
               alt={brand.label}
-              className={
-                isTechrecoil
-                  ? "h-24 w-24 rounded-xl object-cover shadow-md"
-                  : "h-12 w-auto"
-              }
+              className="max-h-16 w-auto max-w-[220px] object-contain"
             />
           </div>
           <div>
@@ -89,7 +94,13 @@ export function LoginForm() {
           <form onSubmit={handleSubmit} className="space-y-4">
             <div className="space-y-2">
               <Label htmlFor="email">Email</Label>
-              <Input id="email" name="email" type="email" placeholder="you@booktoroam.com" required />
+              <Input
+                id="email"
+                name="email"
+                type="email"
+                placeholder={isTechrecoil ? "you@techrecoil.com" : "you@booktoroam.com"}
+                required
+              />
             </div>
             <div className="space-y-2">
               <Label htmlFor="password">Password</Label>

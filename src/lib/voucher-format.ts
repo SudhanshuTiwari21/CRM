@@ -8,7 +8,9 @@ import {
   passengerHasPaidMeal,
   passengerHasSeat,
 } from "@/lib/flight-fare-breakup";
-import { computeLayoverDuration, getReturnLegStartIndex } from "@/lib/flight-layover";
+import { computeLayoverDuration, getReturnLegStartIndex, showsLayoverBetween } from "@/lib/flight-layover";
+
+export { showsLayoverBetween };
 import { formatFlightWallClock } from "@/lib/flight-datetime";
 
 export function formatVoucherDateTime(date: Date | string) {

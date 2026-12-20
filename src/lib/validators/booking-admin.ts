@@ -60,6 +60,10 @@ export const adminBookingUpdateSchema = z.object({
   paymentStatus: z.enum(["PAID"]).optional(),
   paymentMethod: z.string().min(1).optional(),
   customer: adminCustomerUpdateSchema.optional(),
+  ledgerMode: z.enum(["EXISTING", "NEW"]).optional(),
+  customerId: z.string().optional(),
+  ledgerBillTo: z.enum(["INDIVIDUAL", "COMPANY"]).optional(),
+  customerContactPerson: z.string().optional(),
   // Hotel stay fields (full edit)
   propertyName: z.string().min(1).optional(),
   propertyAddress: z.string().min(1).optional(),

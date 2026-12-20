@@ -1,4 +1,4 @@
-import { auth } from "@/lib/auth";
+import { requirePermission } from "@/lib/auth";
 import { jsonError, jsonOk, handleApiError } from "@/lib/api-utils";
 import { createFlightWatchSchema } from "@/lib/validators/flight-watch";
 import {
@@ -8,8 +8,7 @@ import {
 
 export async function GET() {
   try {
-    const session = await auth();
-    if (!session?.user) return jsonError("Unauthorized", 401);
+    await requirePermission("flightTracking", "view");
 
     const bookings = await listFlightWatchBookings();
     return jsonOk(bookings);
@@ -20,8 +19,7 @@ export async function GET() {
 
 export async function POST(request: Request) {
   try {
-    const session = await auth();
-    if (!session?.user) return jsonError("Unauthorized", 401);
+    const session = await requirePermission("flightTracking", "create");
 
     const body = await request.json();
     const input = createFlightWatchSchema.parse(body);

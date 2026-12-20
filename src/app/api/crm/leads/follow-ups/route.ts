@@ -1,11 +1,10 @@
-import { auth } from "@/lib/auth";
+import { requirePermission } from "@/lib/auth";
 import { getLeadFollowUpSummary } from "@/lib/services/lead.service";
 import { handleApiError, jsonOk, jsonError } from "@/lib/api-utils";
 
 export async function GET() {
   try {
-    const session = await auth();
-    if (!session?.user) return jsonError("Unauthorized", 401);
+    await requirePermission("leads", "view");
 
     const summary = await getLeadFollowUpSummary();
     return jsonOk(summary);

@@ -1,11 +1,10 @@
-import { auth } from "@/lib/auth";
+import { requireAnyPermission } from "@/lib/auth";
 import { findHotelProfileByName } from "@/lib/services/hotel.service";
 import { handleApiError, jsonOk, jsonError } from "@/lib/api-utils";
 
 export async function GET(request: Request) {
   try {
-    const session = await auth();
-    if (!session?.user) return jsonError("Unauthorized", 401);
+    await requireAnyPermission([{"module":"hotels","action":"view"},{"module":"bookings","action":"create"}]);
 
     const { searchParams } = new URL(request.url);
     const name = searchParams.get("name");

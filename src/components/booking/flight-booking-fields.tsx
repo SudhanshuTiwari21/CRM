@@ -22,7 +22,12 @@ import {
   STOP_COUNT_OPTIONS,
   TRIP_TYPE_OPTIONS,
 } from "@/lib/constants/flight";
-import { computeLayoverDuration, getReturnLegStartIndex, isRoundTripLegBoundary } from "@/lib/flight-layover";
+import {
+  computeLayoverDuration,
+  getReturnLegStartIndex,
+  isRoundTripLegBoundary,
+  multiCitySectorStarts,
+} from "@/lib/flight-layover";
 import { FormSettingToggle } from "@/components/booking/edit-form-section";
 import { passportExpiryFromIssueDate } from "@/lib/passport-dates";
 import { PASSPORT_ISSUING_COUNTRIES } from "@/lib/constants/passport";
@@ -63,6 +68,7 @@ function emptySegment(airline: string, from?: { airport: string; city: string })
     arrivalAt: "",
     layoverType: "connection" as const,
     seats: [] as Array<{ passengerIndex: number; seat: string }>,
+    connectionAfter: false,
   };
 }
 
@@ -123,9 +129,21 @@ export function FlightBookingFields({
 
   function shouldShowLayoverAfter(i: number) {
     if (i >= segmentFields.length - 1) return false;
+    if (tripType === "MULTI_CITY") return Boolean(segments[i]?.connectionAfter);
     if (tripType !== "ROUND_TRIP") return true;
     const splitAt = returnLegStartIndex();
     return i < splitAt - 1 || i >= splitAt;
+  }
+
+  function sectorForSegment(index: number) {
+    const starts = multiCitySectorStarts(segments);
+    let sectorIndex = 0;
+    for (let i = 0; i < starts.length; i++) {
+      if (starts[i] <= index) sectorIndex = i;
+    }
+    const start = starts[sectorIndex] ?? 0;
+    const end = starts[sectorIndex + 1] ?? segments.length;
+    return { sectorIndex, start, count: Math.max(1, end - start) };
   }
 
   useEffect(() => {
@@ -176,6 +194,7 @@ export function FlightBookingFields({
     for (let i = 0; i < segments.length - 1; i++) {
       if (tripType === "ROUND_TRIP" && isRoundTripLegBoundary(segments, i)) continue;
       const seg = segments[i];
+      if (tripType === "MULTI_CITY" && !seg?.connectionAfter) continue;
       const next = segments[i + 1];
       if (!seg?.arrivalAt || !next?.departureAt) continue;
       const computed = computeLayoverDuration(seg.arrivalAt, next.departureAt);
@@ -213,7 +232,83 @@ export function FlightBookingFields({
     } else if (value === "ONE_WAY") {
       const target = (form.getValues("stopCount") ?? 0) + 1;
       resizeSegments(target);
+    } else if (value === "MULTI_CITY") {
+      const current = form.getValues("segments") || [];
+      const al = form.getValues("airline") || "";
+      const next: WizardForm["segments"] = current.map((segment) => ({
+        ...segment,
+        connectionAfter: false,
+        direction: undefined,
+      }));
+      if (next.length < 2) {
+        const last = next[next.length - 1];
+        next.push(
+          emptySegment(al, last ? { airport: last.toAirport, city: last.toCity } : undefined)
+        );
+      }
+      form.setValue("segments", next as WizardForm["segments"], { shouldDirty: true });
+      form.setValue("stopCount", 0);
+      form.setValue("returnStopCount", 0);
     }
+  }
+
+  function handleMultiCityStopChange(segmentIndex: number, stops: number) {
+    const current = [...(form.getValues("segments") || [])];
+    const { start, count } = sectorForSegment(segmentIndex);
+    const targetCount = stops + 1;
+    const al = form.getValues("airline") || "";
+    if (targetCount > count) {
+      const lastIndex = start + count - 1;
+      const last = current[lastIndex];
+      const inserted = Array.from({ length: targetCount - count }, () =>
+        emptySegment(al, last ? { airport: last.toAirport, city: last.toCity } : undefined)
+      );
+      if (last) {
+        inserted[inserted.length - 1] = {
+          ...inserted[inserted.length - 1],
+          toAirport: last.toAirport,
+          toCity: last.toCity,
+        };
+      }
+      current.splice(lastIndex + 1, 0, ...inserted);
+    } else if (targetCount < count) {
+      const lastIndex = start + count - 1;
+      const keepIndex = start + targetCount - 1;
+      const last = current[lastIndex];
+      if (last && current[keepIndex]) {
+        current[keepIndex] = {
+          ...current[keepIndex],
+          toAirport: last.toAirport,
+          toCity: last.toCity,
+        };
+      }
+      current.splice(keepIndex + 1, count - targetCount);
+    }
+    for (let i = start; i < start + targetCount; i++) {
+      if (!current[i]) continue;
+      current[i] = { ...current[i], connectionAfter: i < start + targetCount - 1 };
+    }
+    form.setValue("segments", current as WizardForm["segments"], { shouldDirty: true });
+  }
+
+  function removeMultiCitySegment(index: number) {
+    const current = [...(form.getValues("segments") || [])];
+    if (current.length <= 1) return;
+    const isConnection = index > 0 && Boolean(current[index - 1]?.connectionAfter);
+    if (isConnection) {
+      const continued = Boolean(current[index]?.connectionAfter);
+      current.splice(index, 1);
+      if (current[index - 1]) {
+        current[index - 1] = { ...current[index - 1], connectionAfter: continued };
+      }
+    } else {
+      const { count } = sectorForSegment(index);
+      current.splice(index, count);
+    }
+    if (current.length === 0) {
+      current.push(emptySegment(form.getValues("airline") || ""));
+    }
+    form.setValue("segments", current as WizardForm["segments"], { shouldDirty: true });
   }
 
   function resizeSegments(targetCount: number) {
@@ -283,6 +378,12 @@ export function FlightBookingFields({
       const prefix = isReturn ? "Return" : "Outbound";
       if (legCount === 1) return `${prefix} Flight`;
       return `${prefix} Flight ${legIndex} of ${legCount}`;
+    }
+    if (tripType === "MULTI_CITY") {
+      const sector = sectorForSegment(i);
+      const flightIndex = i - sector.start + 1;
+      if (sector.count === 1) return `City ${sector.sectorIndex + 1}`;
+      return `City ${sector.sectorIndex + 1} · Flight ${flightIndex} of ${sector.count}`;
     }
     if (segmentFields.length === 1) return "Flight";
     return `Flight ${i + 1} of ${segmentFields.length}`;
@@ -574,8 +675,35 @@ export function FlightBookingFields({
       </div>
       )}
 
+      {!isAddonTrip && tripType === "MULTI_CITY" && (
+        <p className="text-xs text-muted-foreground">
+          Each city can be non-stop or include stop flights. Add another city for the next sector.
+        </p>
+      )}
+
       {!isAddonTrip && segmentFields.map((field, i) => (
         <div key={field.id} className="space-y-3">
+          {tripType === "MULTI_CITY" && sectorForSegment(i).start === i && (
+            <div className="space-y-2">
+              <Label>Stops / Layovers for city {sectorForSegment(i).sectorIndex + 1}</Label>
+              <Select
+                value={String(Math.min(3, Math.max(0, sectorForSegment(i).count - 1)))}
+                onValueChange={(v) => handleMultiCityStopChange(i, Number(v))}
+              >
+                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  {STOP_COUNT_OPTIONS.map((o) => (
+                    <SelectItem key={o.value} value={String(o.value)}>{o.label}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <p className="text-xs text-muted-foreground">
+                {sectorForSegment(i).count <= 1
+                  ? "Direct flight for this city"
+                  : `${sectorForSegment(i).count - 1} stop flight(s) - fill each leg and the layover details below`}
+              </p>
+            </div>
+          )}
           {tripType === "ROUND_TRIP" && i === returnLegStartIndex() && (
             <div className="rounded-lg border border-dashed border-sky-300 bg-sky-50/50 px-4 py-3 text-sm dark:border-sky-700 dark:bg-sky-950/20">
               <p className="font-medium text-sky-900 dark:text-sky-100">Return Journey</p>
@@ -588,7 +716,7 @@ export function FlightBookingFields({
             <div className="flex items-center justify-between">
               <p className="text-sm font-medium">{segmentLabel(i)}</p>
               {tripType === "MULTI_CITY" && segmentFields.length > 1 && (
-                <Button type="button" variant="ghost" size="icon" onClick={() => removeSegment(i)}>
+                <Button type="button" variant="ghost" size="icon" onClick={() => removeMultiCitySegment(i)}>
                   <Trash2 className="h-4 w-4" />
                 </Button>
               )}
@@ -727,10 +855,9 @@ export function FlightBookingFields({
             appendSegment(
               emptySegment(form.getValues("airline") || "", last ? { airport: last.toAirport, city: last.toCity } : undefined)
             );
-            form.setValue("stopCount", segmentFields.length);
           }}
         >
-          <Plus className="mr-2 h-4 w-4" /> Add Flight Leg
+          <Plus className="mr-2 h-4 w-4" /> Add City
         </Button>
       )}
 

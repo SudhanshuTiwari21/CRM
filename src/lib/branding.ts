@@ -12,6 +12,7 @@ export interface BrandPreset {
 }
 
 export const BRAND_STORAGE_KEY = "crm-active-brand";
+export const BRANDING_UPDATED_EVENT = "crm-branding-updated";
 
 export const BRAND_PRESETS: Record<BrandId, BrandPreset> = {
   "book-to-roam": {
@@ -19,7 +20,7 @@ export const BRAND_PRESETS: Record<BrandId, BrandPreset> = {
     label: "Book to Roam",
     shortLabel: "BTR",
     companyName: "Book to Roam",
-    logoSrc: "/booktoroam-logo.svg",
+    logoSrc: "/booktoroam-logo.png",
     pdfLogoFile: "booktoroam-logo.png",
     heroTagline: "Book to Roam · Operations Hub",
   },
@@ -50,6 +51,31 @@ export function getBrandPreset(id: BrandId): BrandPreset {
   return BRAND_PRESETS[id];
 }
 
-export function brandUsesSquareLogo(companyName?: string | null): boolean {
+const DEFAULT_LOGO_PATHS = new Set([
+  "/booktoroam-logo.png",
+  "/booktoroam-logo.svg",
+  "/techrecoil-logo.png",
+  "/techrecoil-logo.svg",
+  "/image.png",
+]);
+
+export function isDefaultBrandLogo(logoUrl?: string | null): boolean {
+  if (!logoUrl) return true;
+  return DEFAULT_LOGO_PATHS.has(logoUrl.split("?")[0] || logoUrl);
+}
+
+/** Older agency rows stored the padded square SVG, which crops badly in the sidebar. */
+export function resolveBrandLogoSrc(logoUrl: string | null | undefined, brandId: BrandId): string {
+  const preset = getBrandPreset(brandId);
+  if (!logoUrl) return preset.logoSrc;
+  if (logoUrl === "/booktoroam-logo.svg") return "/booktoroam-logo.png";
+  if (logoUrl === "/techrecoil-logo.svg") return "/techrecoil-logo.png";
+  return logoUrl;
+}
+
+export function brandUsesSquareLogo(companyName?: string | null, logoUrl?: string | null): boolean {
+  if (logoUrl && !isDefaultBrandLogo(logoUrl) && !logoUrl.startsWith("/api/public/brand-logo/")) {
+    return false;
+  }
   return brandFromCompanyName(companyName) === "techrecoil";
 }

@@ -201,8 +201,9 @@ export async function listLeads(params: {
 }
 
 export async function getLeadById(id: string) {
-  return prisma.lead.findUnique({
-    where: { id },
+  const brandId = await getActiveDbBrand();
+  return prisma.lead.findFirst({
+    where: { id, brandId },
     include: leadDetailInclude,
   });
 }
@@ -258,7 +259,7 @@ export async function createLead(input: CreateLeadParsed, userId: string) {
 }
 
 export async function updateLead(id: string, input: UpdateLeadInput, userId: string) {
-  const existing = await prisma.lead.findUnique({ where: { id } });
+  const existing = await prisma.lead.findFirst({ where: { id, brandId: await getActiveDbBrand() } });
   if (!existing) throw new Error("Lead not found");
 
   const data: Prisma.LeadUpdateInput = {};
@@ -388,7 +389,7 @@ export async function addLeadNote(
   input: { body: string; type?: LeadNoteType; details?: Prisma.InputJsonValue },
   userId: string
 ) {
-  const lead = await prisma.lead.findUnique({ where: { id: leadId } });
+  const lead = await prisma.lead.findFirst({ where: { id: leadId, brandId: await getActiveDbBrand() } });
   if (!lead) throw new Error("Lead not found");
 
   return prisma.leadNote.create({
@@ -418,7 +419,7 @@ function buildTaskNoteBody(input: CreateLeadTaskParsed) {
 }
 
 export async function createLeadTask(leadId: string, input: CreateLeadTaskParsed, userId: string) {
-  const lead = await prisma.lead.findUnique({ where: { id: leadId } });
+  const lead = await prisma.lead.findFirst({ where: { id: leadId, brandId: await getActiveDbBrand() } });
   if (!lead) throw new Error("Lead not found");
 
   const scheduledAt = parseDate(input.scheduledAt);
@@ -550,7 +551,7 @@ export async function convertLeadToCustomer(
   opts: { createCustomer?: boolean; customerType?: "INDIVIDUAL" | "BUSINESS" },
   userId: string
 ) {
-  const lead = await prisma.lead.findUnique({ where: { id: leadId } });
+  const lead = await prisma.lead.findFirst({ where: { id: leadId, brandId: await getActiveDbBrand() } });
   if (!lead) throw new Error("Lead not found");
   if (!lead.phone?.trim()) throw new Error("Lead phone is required to convert to customer");
 
@@ -588,7 +589,7 @@ export async function convertLeadToCustomer(
 }
 
 export async function deleteLead(id: string) {
-  const lead = await prisma.lead.findUnique({ where: { id } });
+  const lead = await prisma.lead.findFirst({ where: { id, brandId: await getActiveDbBrand() } });
   if (!lead) throw new Error("Lead not found");
   await prisma.lead.delete({ where: { id } });
   return { deleted: true };

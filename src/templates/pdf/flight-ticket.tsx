@@ -32,6 +32,7 @@ import {
   formatVoucherDob,
   groupSegments,
   layoverLabel,
+  showsLayoverBetween,
   paxTypeLabel,
   travelerDisplayName,
   voucherAncillaryFareRows,
@@ -248,7 +249,7 @@ function VoucherHeaderBand({
   fadeId: string;
 }) {
   const cityLine = [agency.city, agency.state, agency.pincode].filter(Boolean).join(", ");
-  const square = brandUsesSquareLogo(agency.companyName);
+  const square = brandUsesSquareLogo(agency.companyName, agency.logoUrl);
   const headerBg = square ? "#fff4ed" : HEADER_BG;
 
   return (
@@ -500,7 +501,8 @@ export function FlightTicketPDF({
                             cabinClass={flight.cabinClass}
                             seat={getSegmentSeat(seg, pIdx)}
                           />
-                          {sIdx < group.segments.length - 1 ? (
+                          {sIdx < group.segments.length - 1 &&
+                          showsLayoverBetween(flight.tripType, segments, seg) ? (
                             <View style={styles.layoverRow}>
                               <EventIcon>
                                 <IconStop />

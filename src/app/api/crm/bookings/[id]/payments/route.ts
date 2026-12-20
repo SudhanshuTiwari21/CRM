@@ -1,4 +1,4 @@
-import { auth } from "@/lib/auth";
+import { requirePermission } from "@/lib/auth";
 import { recordBookingPayment } from "@/lib/services/booking-payment.service";
 import { recordBookingPaymentSchema } from "@/lib/validators/payment";
 import { handleApiError, jsonError, jsonOk } from "@/lib/api-utils";
@@ -8,8 +8,7 @@ export async function POST(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const session = await auth();
-    if (!session?.user) return jsonError("Unauthorized", 401);
+    const session = await requirePermission("payments", "create");
 
     const { id } = await params;
     const body = await request.json();

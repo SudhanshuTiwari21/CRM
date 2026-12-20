@@ -1,4 +1,4 @@
-import { auth } from "@/lib/auth";
+import { requirePermission, requireAnyPermission } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { createCreditNote, listCreditNotes } from "@/lib/services/credit-note.service";
 import { createCreditNoteSchema } from "@/lib/validators/payments-hub";
@@ -6,8 +6,7 @@ import { handleApiError, jsonError, jsonOk } from "@/lib/api-utils";
 
 export async function GET(request: Request) {
   try {
-    const session = await auth();
-    if (!session?.user) return jsonError("Unauthorized", 401);
+    await requireAnyPermission([{"module":"accounting","action":"view"},{"module":"payments","action":"view"}]);
 
     const { searchParams } = new URL(request.url);
     const page = parseInt(searchParams.get("page") || "1", 10);
@@ -24,16 +23,16 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const session = await auth();
-    if (!session?.user) return jsonError("Unauthorized", 401);
+    const session = await requirePermission("accounting", "edit");
 
     const body = await request.json();
     const data = createCreditNoteSchema.parse(body);
 
     let bookingId = data.bookingId;
     if (!bookingId && data.bookingPublicRef) {
+      const { getActiveDbBrand } = await import("@/lib/brand-context");
       const booking = await prisma.booking.findFirst({
-        where: { publicRef: { equals: data.bookingPublicRef, mode: "insensitive" } },
+        where: { brandId: await getActiveDbBrand(), publicRef: { equals: data.bookingPublicRef, mode: "insensitive" } },
         select: { id: true },
       });
       if (!booking) return jsonError(`Booking ${data.bookingPublicRef} not found`, 404);

@@ -13,8 +13,9 @@ import type { BookingCancelInput } from "@/lib/validators/booking-cancel";
 const CANCELLABLE_STATUSES: BookingStatus[] = ["PROCESSING", "CONFIRMED", "TICKET_SENT", "FAILED"];
 
 export async function cancelBooking(bookingId: string, input: BookingCancelInput, userId: string) {
-  const booking = await prisma.booking.findUnique({
-    where: { id: bookingId },
+  const { getActiveDbBrand } = await import("@/lib/brand-context");
+  const booking = await prisma.booking.findFirst({
+    where: { id: bookingId, brandId: await getActiveDbBrand() },
     include: {
       customer: true,
       flightBooking: true,

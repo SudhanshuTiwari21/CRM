@@ -1,8 +1,9 @@
-import { auth } from "@/lib/auth";
+import { requirePermission } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { logActivity } from "@/lib/services/activity.service";
 import { handleApiError, jsonOk, jsonError } from "@/lib/api-utils";
 import { z } from "zod";
+import { getActiveDbBrand } from "@/lib/brand-context";
 
 const schema = z.object({
   note: z.string().min(1),
@@ -10,13 +11,15 @@ const schema = z.object({
 
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const session = await auth();
-    if (!session?.user) return jsonError("Unauthorized", 401);
+    const session = await requirePermission("bookings", "edit");
 
     const { id } = await params;
     const { note } = schema.parse(await request.json());
 
-    const existing = await prisma.booking.findUnique({ where: { id }, select: { internalNotes: true } });
+    const existing = await prisma.booking.findFirst({
+      where: { id, brandId: await getActiveDbBrand() },
+      select: { internalNotes: true },
+    });
     if (!existing) return jsonError("Booking not found", 404);
 
     const timestamp = new Date().toISOString().slice(0, 16).replace("T", " ");

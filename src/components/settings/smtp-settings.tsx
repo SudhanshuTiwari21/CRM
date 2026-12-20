@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { usePermissions } from "@/components/auth/permissions-provider";
 
 interface SmtpStatus {
   configured: boolean;
@@ -29,6 +30,7 @@ interface SmtpSettingsProps {
 
 export function SmtpSettings({ smtpHost, smtpPort, smtpUser, smtpFrom, onSave }: SmtpSettingsProps) {
   const { data: session } = useSession();
+  const { can } = usePermissions();
   const [status, setStatus] = useState<SmtpStatus | null>(null);
   const [testTo, setTestTo] = useState("");
   const [loading, setLoading] = useState(false);
@@ -166,7 +168,7 @@ export function SmtpSettings({ smtpHost, smtpPort, smtpUser, smtpFrom, onSave }:
         </CardContent>
       </Card>
 
-      {session?.user?.role === "ADMIN" && (
+      {can("settings", "edit") && (
         <Card>
           <CardHeader>
             <CardTitle className="text-base">Send Test Email</CardTitle>
@@ -174,7 +176,7 @@ export function SmtpSettings({ smtpHost, smtpPort, smtpUser, smtpFrom, onSave }:
           <CardContent className="flex flex-col gap-3 sm:flex-row">
             <Input
               type="email"
-              placeholder={session.user.email}
+              placeholder={session?.user?.email || "accounts@agency.com"}
               value={testTo}
               onChange={(e) => setTestTo(e.target.value)}
             />

@@ -11,6 +11,7 @@ import {
   formatVoucherInr,
   groupSegments,
   layoverLabel,
+  showsLayoverBetween,
   paxTypeLabel,
   travelerDisplayName,
   voucherAncillaryFareRows,
@@ -160,7 +161,9 @@ function flightDetailsHtml(segments: FlightSegment[], tripType: string | null | 
         .map((seg, sIdx) => {
           const block = flightSegmentHtml(seg, airline, cabinClass);
           const layover =
-            sIdx < group.segments.length - 1 ? layoverHtml(seg, group.segments[sIdx + 1]) : "";
+            sIdx < group.segments.length - 1 && showsLayoverBetween(tripType, segments, seg)
+              ? layoverHtml(seg, group.segments[sIdx + 1])
+              : "";
           return block + layover;
         })
         .join("");

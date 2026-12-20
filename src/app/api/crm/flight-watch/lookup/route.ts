@@ -1,4 +1,4 @@
-import { auth } from "@/lib/auth";
+import { requirePermission } from "@/lib/auth";
 import { jsonError, jsonOk, handleApiError } from "@/lib/api-utils";
 import { z } from "zod";
 import { lookupFlightForWatch } from "@/lib/services/flight-watch.service";
@@ -13,8 +13,7 @@ const lookupSchema = z.object({
 
 export async function POST(request: Request) {
   try {
-    const session = await auth();
-    if (!session?.user) return jsonError("Unauthorized", 401);
+    await requirePermission("flightTracking", "view");
 
     const body = lookupSchema.parse(await request.json());
     const result = await lookupFlightForWatch({

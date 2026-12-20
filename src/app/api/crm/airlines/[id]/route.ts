@@ -1,12 +1,11 @@
-import { auth } from "@/lib/auth";
+import { requirePermission } from "@/lib/auth";
 import { getAirlineProfile, updateAirlineProfile } from "@/lib/services/airline.service";
 import { airlineProfileUpdateSchema } from "@/lib/validators/airline";
 import { handleApiError, jsonOk, jsonError } from "@/lib/api-utils";
 
 export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const session = await auth();
-    if (!session?.user) return jsonError("Unauthorized", 401);
+    await requirePermission("airlines", "view");
 
     const { id } = await params;
     const airline = await getAirlineProfile(id);
@@ -19,8 +18,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
 
 export async function PATCH(request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const session = await auth();
-    if (!session?.user) return jsonError("Unauthorized", 401);
+    await requirePermission("airlines", "edit");
 
     const { id } = await params;
     const body = await request.json();

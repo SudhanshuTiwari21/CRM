@@ -1,4 +1,4 @@
-import { auth, requireAdmin } from "@/lib/auth";
+import { requirePermission } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { adminBookingUpdateSchema } from "@/lib/validators/booking-admin";
 import { updateBookingAsAdmin, deleteBookingWithRenumber } from "@/lib/services/booking-admin.service";
@@ -6,13 +6,13 @@ import { handleApiError, jsonOk, jsonError } from "@/lib/api-utils";
 
 export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const session = await auth();
-    if (!session?.user) return jsonError("Unauthorized", 401);
+    await requirePermission("bookings", "view");
 
     const { id } = await params;
 
-    const booking = await prisma.booking.findUnique({
-      where: { id },
+    const { getActiveDbBrand } = await import("@/lib/brand-context");
+    const booking = await prisma.booking.findFirst({
+      where: { id, brandId: await getActiveDbBrand() },
       include: {
         customer: true,
         assignedAgent: { select: { id: true, name: true, email: true } },
@@ -39,7 +39,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
 
 export async function PATCH(request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const session = await requireAdmin();
+    const session = await requirePermission("bookings", "edit");
     const { id } = await params;
     const body = await request.json();
     const data = adminBookingUpdateSchema.parse(body);
@@ -52,7 +52,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
 
 export async function DELETE(_request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const session = await requireAdmin();
+    const session = await requirePermission("bookings", "delete");
     const { id } = await params;
     const result = await deleteBookingWithRenumber(id, session.user.id);
     return jsonOk(result);

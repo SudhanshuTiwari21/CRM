@@ -2,7 +2,8 @@ import fs from "fs/promises";
 import path from "path";
 import type { EmailAttachment } from "@/lib/mailer";
 import { brandFromCompanyName, brandUsesSquareLogo, getBrandPreset } from "@/lib/branding";
-import { getAgencySettings } from "@/lib/brand-context";
+import { getActiveBrandId, getAgencySettings } from "@/lib/brand-context";
+import { loadAgencyLogoBytes } from "@/lib/agency-logo";
 
 export const EMAIL_LOGO_CID = "agency-logo@crm";
 
@@ -21,7 +22,17 @@ export function getEmailLogoSrc() {
 export async function getEmailLogoInlineAttachment(): Promise<EmailAttachment> {
   let fileName = "booktoroam-logo.png";
   try {
-    const agency = await getAgencySettings();
+    const brandId = await getActiveBrandId();
+    const agency = await getAgencySettings(brandId);
+    const customLogo = await loadAgencyLogoBytes(agency?.logoUrl, brandId);
+    if (customLogo && customLogo.mime !== "image/svg+xml") {
+      return {
+        filename: customLogo.filename,
+        content: customLogo.buffer,
+        contentType: customLogo.mime,
+        cid: EMAIL_LOGO_CID,
+      };
+    }
     fileName = getBrandPreset(brandFromCompanyName(agency?.companyName)).pdfLogoFile;
     if (brandFromCompanyName(agency?.companyName) === "techrecoil") {
       const candidates = [fileName, "image.png", "techrecoil-logo.png"];
@@ -58,9 +69,9 @@ export function emailLogoImgHtml(companyName: string, logoSrc: string | null) {
   if (!logoSrc) return "";
   const alt = escapeAttr(companyName);
   if (brandUsesSquareLogo(companyName)) {
-    return `<img src="${logoSrc}" alt="${alt}" width="64" height="64" style="display:block;width:64px;height:64px;object-fit:cover;border-radius:8px;" />`;
+    return `<img src="${logoSrc}" alt="${alt}" width="64" height="64" style="display:block;width:64px;height:64px;object-fit:contain;border-radius:8px;" />`;
   }
-  return `<img src="${logoSrc}" alt="${alt}" width="140" height="26" style="display:block;max-width:140px;height:auto;" />`;
+  return `<img src="${logoSrc}" alt="${alt}" width="160" height="30" style="display:block;max-width:160px;height:auto;object-fit:contain;" />`;
 }
 
 /** Shared responsive rules for flight confirmation emails. */

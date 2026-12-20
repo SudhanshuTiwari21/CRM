@@ -1,18 +1,22 @@
-import { auth, requireAdmin } from "@/lib/auth";
+import { auth, requirePermission } from "@/lib/auth";
+import { loadUserAccess, accessAllows } from "@/lib/role-access";
 import { prisma } from "@/lib/db";
 import { handleApiError, jsonOk, jsonError } from "@/lib/api-utils";
-import { getActiveDbBrand, getAgencySettings } from "@/lib/brand-context";
+import { fromDbBrand, getActiveDbBrand, getAgencySettings } from "@/lib/brand-context";
+import { agencyLogoDisplaySrc } from "@/lib/agency-logo";
 
 export async function GET() {
   try {
     const session = await auth();
     if (!session?.user) return jsonError("Unauthorized", 401);
+    const access = await loadUserAccess(session.user.id);
+    if (!access) return jsonError("Unauthorized", 401);
 
     const brandId = await getActiveDbBrand();
     const [agency, templates, users] = await Promise.all([
       getAgencySettings(),
       prisma.emailTemplate.findMany({ where: { brandId } }),
-      session.user.role === "ADMIN"
+      accessAllows(access, "users", "view")
         ? prisma.user.findMany({
             where: { brandId },
             select: { id: true, name: true, email: true, role: true, active: true, createdAt: true },
@@ -25,7 +29,19 @@ export async function GET() {
           }),
     ]);
 
-    return jsonOk({ agency, templates, users, brandId });
+    const agencyForClient = agency
+      ? {
+          ...agency,
+          logoUrl: agencyLogoDisplaySrc(agency.logoUrl, fromDbBrand(brandId), agency.updatedAt),
+        }
+      : agency;
+
+    const safeAgency =
+      accessAllows(access, "settings", "view")
+        ? agencyForClient
+        : { ...agencyForClient, webhookApiKey: undefined, bankAccount: undefined, bankIfsc: undefined };
+
+    return jsonOk({ agency: safeAgency, templates, users, brandId });
   } catch (error) {
     return handleApiError(error);
   }
@@ -33,13 +49,13 @@ export async function GET() {
 
 export async function PATCH(request: Request) {
   try {
-    await requireAdmin();
+    await requirePermission("settings", "edit");
     const body = await request.json();
     const { agency, templates } = body;
     const brandId = await getActiveDbBrand();
 
     if (agency) {
-      const { id: _id, brandId: _b, ...safeAgency } = agency as Record<string, unknown>;
+      const { id: _id, brandId: _b, logoUrl: _logo, updatedAt: _updated, ...safeAgency } = agency as Record<string, unknown>;
       await prisma.agencySettings.upsert({
         where: { brandId },
         update: safeAgency,

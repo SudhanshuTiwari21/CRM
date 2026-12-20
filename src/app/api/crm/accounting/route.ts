@@ -1,11 +1,10 @@
-import { auth } from "@/lib/auth";
+import { requirePermission } from "@/lib/auth";
 import { getAccountingBills } from "@/lib/services/accounting.service";
 import { handleApiError, jsonOk, jsonError } from "@/lib/api-utils";
 
 export async function GET(request: Request) {
   try {
-    const session = await auth();
-    if (!session?.user) return jsonError("Unauthorized", 401);
+    await requirePermission("accounting", "view");
 
     const { searchParams } = new URL(request.url);
     const type = (searchParams.get("type") || "ALL") as "ALL" | "ITC" | "NON_ITC";

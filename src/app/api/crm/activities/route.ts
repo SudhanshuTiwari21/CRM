@@ -1,12 +1,11 @@
-import { auth } from "@/lib/auth";
+import { requirePermission } from "@/lib/auth";
 import { handleApiError, jsonOk, jsonError } from "@/lib/api-utils";
 import { activitySchema } from "@/lib/validators/activity";
 import { createActivity, listActivities } from "@/lib/services/activity-catalog.service";
 
 export async function GET(request: Request) {
   try {
-    const session = await auth();
-    if (!session?.user) return jsonError("Unauthorized", 401);
+    await requirePermission("activities", "view");
 
     const { searchParams } = new URL(request.url);
     const city = searchParams.get("city") || undefined;
@@ -22,8 +21,7 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const session = await auth();
-    if (!session?.user) return jsonError("Unauthorized", 401);
+    await requirePermission("activities", "create");
 
     const body = await request.json();
     const data = activitySchema.parse(body);

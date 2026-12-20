@@ -1,11 +1,10 @@
-import { auth } from "@/lib/auth";
+import { requirePermission } from "@/lib/auth";
 import { getDashboardStats } from "@/lib/services/booking.service";
 import { handleApiError, jsonOk, jsonError } from "@/lib/api-utils";
 
 export async function GET() {
   try {
-    const session = await auth();
-    if (!session?.user) return jsonError("Unauthorized", 401);
+    await requirePermission("dashboard", "view");
 
     const stats = await getDashboardStats();
     return jsonOk(stats);

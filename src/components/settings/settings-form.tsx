@@ -13,10 +13,15 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
 import { SmtpSettings } from "@/components/settings/smtp-settings";
 import { WhatsAppSettings } from "@/components/settings/whatsapp-settings";
+import { RoleAccessSettings } from "@/components/settings/role-access-settings";
+import { usePermissions } from "@/components/auth/permissions-provider";
+import { useBranding } from "@/components/branding/branding-provider";
+import { BRANDING_UPDATED_EVENT } from "@/lib/branding";
 
 interface SettingsData {
   agency: {
     companyName: string;
+    logoUrl?: string | null;
     address?: string | null;
     city?: string | null;
     state?: string | null;
@@ -49,6 +54,9 @@ interface SettingsData {
 
 export function SettingsForm() {
   const { data: session } = useSession();
+  const { can } = usePermissions();
+  const { brand, refreshBranding } = useBranding();
+  const [logoBusy, setLogoBusy] = useState(false);
   const [data, setData] = useState<SettingsData | null>(null);
   const [loading, setLoading] = useState(false);
   const [agency, setAgency] = useState<SettingsData["agency"] | null>(null);
@@ -71,6 +79,42 @@ export function SettingsForm() {
       .catch(() => setMsmes([]));
   }, []);
 
+  async function uploadLogo(file: File) {
+    setLogoBusy(true);
+    try {
+      const body = new FormData();
+      body.append("file", file);
+      const res = await fetch("/api/crm/settings/logo", { method: "POST", body });
+      const result = await res.json();
+      if (!res.ok) throw new Error(result.error || "Failed to upload logo");
+      setAgency((current) => (current ? { ...current, logoUrl: result.logoUrl } : current));
+      refreshBranding();
+      window.dispatchEvent(new Event(BRANDING_UPDATED_EVENT));
+      toast.success("Logo updated");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Failed to upload logo");
+    } finally {
+      setLogoBusy(false);
+    }
+  }
+
+  async function resetLogo() {
+    setLogoBusy(true);
+    try {
+      const res = await fetch("/api/crm/settings/logo", { method: "DELETE" });
+      const result = await res.json();
+      if (!res.ok) throw new Error(result.error || "Failed to reset logo");
+      setAgency((current) => (current ? { ...current, logoUrl: result.logoUrl } : current));
+      refreshBranding();
+      window.dispatchEvent(new Event(BRANDING_UPDATED_EVENT));
+      toast.success("Logo reset");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Failed to reset logo");
+    } finally {
+      setLogoBusy(false);
+    }
+  }
+
   async function saveAgency() {
     if (!agency) return;
     setLoading(true);
@@ -82,6 +126,8 @@ export function SettingsForm() {
       });
       if (!res.ok) throw new Error("Failed to save");
       toast.success("Agency settings saved");
+      refreshBranding();
+      window.dispatchEvent(new Event(BRANDING_UPDATED_EVENT));
     } catch {
       toast.error("Failed to save settings");
     } finally {
@@ -151,14 +197,14 @@ export function SettingsForm() {
   if (!data || !agency) return <div className="py-8 text-center text-muted-foreground">Loading...</div>;
 
   return (
-    <Tabs defaultValue="agency">
+    <Tabs defaultValue={can("settings", "view") ? "agency" : "users"}>
       <TabsList>
-        <TabsTrigger value="agency">Agency</TabsTrigger>
-        <TabsTrigger value="smtp">Gmail SMTP</TabsTrigger>
-        <TabsTrigger value="whatsapp">WhatsApp</TabsTrigger>
-        <TabsTrigger value="email">Email Templates</TabsTrigger>
-        <TabsTrigger value="webhooks">Webhooks</TabsTrigger>
-        {session?.user?.role === "ADMIN" && <TabsTrigger value="users">Users</TabsTrigger>}
+        {can("settings", "view") && <TabsTrigger value="agency">Agency</TabsTrigger>}
+        {can("settings", "view") && <TabsTrigger value="smtp">Gmail SMTP</TabsTrigger>}
+        {can("settings", "view") && <TabsTrigger value="whatsapp">WhatsApp</TabsTrigger>}
+        {can("settings", "view") && <TabsTrigger value="email">Email Templates</TabsTrigger>}
+        {can("settings", "view") && <TabsTrigger value="webhooks">Webhooks</TabsTrigger>}
+        {can("users", "view") && <TabsTrigger value="users">Users & Roles</TabsTrigger>}
       </TabsList>
 
       <TabsContent value="agency">
@@ -168,6 +214,47 @@ export function SettingsForm() {
             <CardDescription>Used on all PDF documents and emails</CardDescription>
           </CardHeader>
           <CardContent className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-3 sm:col-span-2">
+              <div>
+                <Label>Agency logo</Label>
+                <p className="text-xs text-muted-foreground">
+                  Used in the sidebar, login screen, invoices, and emails.
+                </p>
+              </div>
+              <div className="flex flex-col gap-3 rounded-lg border bg-muted/30 p-3 lg:flex-row lg:items-center">
+                <div className="flex h-16 w-full max-w-[240px] items-center justify-center rounded-md bg-slate-950 px-3">
+                  <img
+                    src={brand.logoSrc}
+                    alt={agency.companyName || brand.label}
+                    className="max-h-12 w-auto max-w-full object-contain"
+                  />
+                </div>
+                <div className="flex min-w-0 flex-1 flex-col gap-2">
+                  <Input
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp,image/svg+xml"
+                    disabled={!can("settings", "edit") || logoBusy}
+                    onChange={(event) => {
+                      const file = event.target.files?.[0];
+                      event.target.value = "";
+                      if (file) void uploadLogo(file);
+                    }}
+                  />
+                  <div className="flex flex-wrap gap-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={!can("settings", "edit") || logoBusy}
+                      onClick={() => void resetLogo()}
+                    >
+                      {logoBusy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                      Reset to default
+                    </Button>
+                  </div>
+                </div>
+              </div>
+            </div>
             {(["companyName", "address", "city", "state", "pincode", "gstin", "pan", "tan", "phone", "email", "invoicePrefix"] as const).map((field) => (
               <div key={field} className="space-y-2">
                 <Label className="capitalize">{field.replace(/([A-Z])/g, " $1")}</Label>
@@ -374,31 +461,9 @@ export function SettingsForm() {
         </Card>
       </TabsContent>
 
-      {session?.user?.role === "ADMIN" && (
+      {can("users", "view") && (
         <TabsContent value="users">
-          <Card className="mb-4">
-            <CardHeader><CardTitle className="text-base">Team Members</CardTitle></CardHeader>
-            <CardContent className="space-y-2">
-              {data.users.map((u) => (
-                <div key={u.id} className="flex items-center justify-between rounded-lg border p-3">
-                  <div>
-                    <p className="font-medium">{u.name}</p>
-                    <p className="text-sm text-muted-foreground">{u.email}</p>
-                  </div>
-                  <Badge>{u.role}</Badge>
-                </div>
-              ))}
-            </CardContent>
-          </Card>
-          <Card>
-            <CardHeader><CardTitle className="text-base">Add Agent</CardTitle></CardHeader>
-            <CardContent className="grid gap-4 sm:grid-cols-2">
-              <Input placeholder="Name" value={newUser.name} onChange={(e) => setNewUser({ ...newUser, name: e.target.value })} />
-              <Input placeholder="Email" value={newUser.email} onChange={(e) => setNewUser({ ...newUser, email: e.target.value })} />
-              <Input placeholder="Password" type="password" value={newUser.password} onChange={(e) => setNewUser({ ...newUser, password: e.target.value })} />
-              <Button onClick={createUser} disabled={loading}>Create User</Button>
-            </CardContent>
-          </Card>
+          <RoleAccessSettings />
         </TabsContent>
       )}
     </Tabs>

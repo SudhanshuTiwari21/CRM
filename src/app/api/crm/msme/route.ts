@@ -1,11 +1,10 @@
-import { auth } from "@/lib/auth";
+import { requirePermission, requireAnyPermission } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { handleApiError, jsonOk, jsonError } from "@/lib/api-utils";
 
 export async function GET() {
   try {
-    const session = await auth();
-    if (!session?.user) return jsonError("Unauthorized", 401);
+    await requireAnyPermission([{"module":"settings","action":"view"},{"module":"bookings","action":"create"},{"module":"accounting","action":"view"}]);
 
     const msmes = await prisma.agencyMsme.findMany({
       orderBy: [{ isDefault: "desc" }, { label: "asc" }],
@@ -18,8 +17,7 @@ export async function GET() {
 
 export async function POST(request: Request) {
   try {
-    const session = await auth();
-    if (!session?.user) return jsonError("Unauthorized", 401);
+    await requirePermission("settings", "edit");
 
     const body = await request.json();
     const { label, number, isDefault } = body;

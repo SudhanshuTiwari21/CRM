@@ -1,12 +1,11 @@
-import { auth } from "@/lib/auth";
+import { requirePermission } from "@/lib/auth";
 import { handleApiError, jsonOk, jsonError } from "@/lib/api-utils";
 import { updateActivitySchema } from "@/lib/validators/activity";
 import { deleteActivity, getActivityById, updateActivity } from "@/lib/services/activity-catalog.service";
 
 export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const session = await auth();
-    if (!session?.user) return jsonError("Unauthorized", 401);
+    await requirePermission("activities", "view");
     const { id } = await params;
     const activity = await getActivityById(id);
     if (!activity) return jsonError("Activity not found", 404);
@@ -18,8 +17,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
 
 export async function PATCH(request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const session = await auth();
-    if (!session?.user) return jsonError("Unauthorized", 401);
+    await requirePermission("activities", "edit");
     const { id } = await params;
     const body = await request.json();
     const data = updateActivitySchema.parse(body);
@@ -32,8 +30,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
 
 export async function DELETE(_request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const session = await auth();
-    if (!session?.user) return jsonError("Unauthorized", 401);
+    await requirePermission("activities", "delete");
     const { id } = await params;
     await deleteActivity(id);
     return jsonOk({ ok: true });

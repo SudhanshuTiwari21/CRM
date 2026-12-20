@@ -1,6 +1,7 @@
 import type { NextAuthConfig } from "next-auth";
 
 type UserRole = "ADMIN" | "AGENT";
+type CrmBrand = "BOOK_TO_ROAM" | "TECHRECOIL";
 
 /**
  * Edge-safe auth config - no Prisma/bcrypt. Used by middleware only.
@@ -16,6 +17,7 @@ export const authConfig = {
       if (user) {
         token.id = user.id!;
         token.role = user.role as UserRole;
+        token.brandId = (user as { brandId?: CrmBrand }).brandId || "BOOK_TO_ROAM";
       }
       return token;
     },
@@ -23,6 +25,7 @@ export const authConfig = {
       if (session.user) {
         session.user.id = token.id as string;
         session.user.role = token.role as UserRole;
+        session.user.brandId = token.brandId as "BOOK_TO_ROAM" | "TECHRECOIL";
       }
       return session;
     },

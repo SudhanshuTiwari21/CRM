@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Loader2, UserPlus, Trash2 } from "lucide-react";
-import { useSession } from "next-auth/react";
+import { usePermissions } from "@/components/auth/permissions-provider";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -74,8 +74,8 @@ function toDateInput(value: string | null) {
 
 export function LeadDetailActions({ lead }: { lead: LeadDetail }) {
   const router = useRouter();
-  const { data: session } = useSession();
-  const isAdmin = session?.user?.role === "ADMIN";
+  const { can } = usePermissions();
+  const canDeleteLead = can("leads", "delete");
   const [agents, setAgents] = useState<{ id: string; name: string }[]>([]);
   const [saving, setSaving] = useState(false);
   const [converting, setConverting] = useState(false);
@@ -210,7 +210,7 @@ export function LeadDetailActions({ lead }: { lead: LeadDetail }) {
             {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
             Save
           </Button>
-          {isAdmin && (
+          {canDeleteLead && (
             <Button size="sm" variant="destructive" onClick={handleDelete}>
               <Trash2 className="mr-2 h-4 w-4" />
               Delete

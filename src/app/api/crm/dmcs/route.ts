@@ -1,4 +1,4 @@
-import { auth } from "@/lib/auth";
+import { requirePermission } from "@/lib/auth";
 import { jsonError, jsonOk, handleApiError } from "@/lib/api-utils";
 import { dmcProfileSchema } from "@/lib/validators/dmc";
 import {
@@ -9,8 +9,7 @@ import {
 
 export async function GET(request: Request) {
   try {
-    const session = await auth();
-    if (!session?.user) return jsonError("Unauthorized", 401);
+    await requirePermission("dmcs", "view");
 
     const { searchParams } = new URL(request.url);
     const search = searchParams.get("search") || undefined;
@@ -33,8 +32,7 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const session = await auth();
-    if (!session?.user) return jsonError("Unauthorized", 401);
+    await requirePermission("dmcs", "create");
 
     const body = await request.json();
     const input = dmcProfileSchema.parse(body);

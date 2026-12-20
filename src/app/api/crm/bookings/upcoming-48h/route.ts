@@ -1,10 +1,10 @@
-import { requireAdmin } from "@/lib/auth";
+import { requirePermission } from "@/lib/auth";
 import { getUpcoming48HourTravel } from "@/lib/services/upcoming-travel.service";
 import { handleApiError, jsonOk } from "@/lib/api-utils";
 
 export async function GET() {
   try {
-    await requireAdmin();
+    await requirePermission("bookings", "view");
     const { flights, hotels } = await getUpcoming48HourTravel();
     return jsonOk({
       flights,

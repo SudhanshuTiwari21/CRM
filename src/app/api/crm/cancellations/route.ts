@@ -1,12 +1,11 @@
-import { auth } from "@/lib/auth";
+import { requirePermission } from "@/lib/auth";
 import { listCancellations } from "@/lib/services/cancellation.service";
 import { handleApiError, jsonOk, jsonError } from "@/lib/api-utils";
 import type { CancellationCategory, ProductType } from "@prisma/client";
 
 export async function GET(request: Request) {
   try {
-    const session = await auth();
-    if (!session?.user) return jsonError("Unauthorized", 401);
+    await requirePermission("cancellations", "view");
 
     const { searchParams } = new URL(request.url);
     const page = parseInt(searchParams.get("page") || "1", 10);

@@ -1,4 +1,4 @@
-import { auth, requireAdmin } from "@/lib/auth";
+import { requirePermission, requireAnyPermission } from "@/lib/auth";
 import { customerCreditSettingsSchema } from "@/lib/validators/booking-admin";
 import {
   getCustomerCreditSummary,
@@ -9,8 +9,7 @@ import { handleApiError, jsonOk, jsonError } from "@/lib/api-utils";
 
 export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const session = await auth();
-    if (!session?.user) return jsonError("Unauthorized", 401);
+    await requireAnyPermission([{"module":"customers","action":"view"},{"module":"accounting","action":"view"}]);
 
     const { id } = await params;
     const [summary, transactions] = await Promise.all([
@@ -26,7 +25,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
 
 export async function PATCH(request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
-    await requireAdmin();
+    await requirePermission("accounting", "edit");
     const { id } = await params;
     const body = await request.json();
     const data = customerCreditSettingsSchema.parse(body);

@@ -1,7 +1,8 @@
 import fs from "fs/promises";
 import path from "path";
 import { brandFromCompanyName, getBrandPreset } from "@/lib/branding";
-import { getAgencySettings } from "@/lib/brand-context";
+import { getActiveBrandId, getAgencySettings } from "@/lib/brand-context";
+import { loadAgencyLogoBytes } from "@/lib/agency-logo";
 
 const logoCache = new Map<string, string | null>();
 
@@ -30,8 +31,26 @@ async function readPngDataUri(fileName: string): Promise<string | null> {
   return null;
 }
 
-/** PNG data URI for @react-pdf/renderer - uses prebuilt asset (no sharp on serverless). */
+function rasterDataUri(mime: string, buffer: Buffer): string | null {
+  if (mime === "image/svg+xml") return null;
+  if (!mime.startsWith("image/")) return null;
+  return `data:${mime};base64,${buffer.toString("base64")}`;
+}
+
+/** PNG/JPEG data URI for @react-pdf/renderer - uses the agency logo from Settings when set. */
 export async function getPdfLogoDataUri(companyName?: string | null): Promise<string | null> {
+  try {
+    const brandId = await getActiveBrandId();
+    const agency = await getAgencySettings(brandId);
+    const logo = await loadAgencyLogoBytes(agency?.logoUrl, brandId);
+    if (logo) {
+      const uri = rasterDataUri(logo.mime, logo.buffer);
+      if (uri) return uri;
+    }
+  } catch {
+    // Fall back to the built-in brand logo.
+  }
+
   let resolvedName = companyName;
   if (resolvedName === undefined) {
     try {

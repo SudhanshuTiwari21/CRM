@@ -1,12 +1,11 @@
-import { auth } from "@/lib/auth";
+import { requirePermission } from "@/lib/auth";
 import { getPendingPayments } from "@/lib/services/pending-payments.service";
 import { handleApiError, jsonError, jsonOk } from "@/lib/api-utils";
 import type { BillingType } from "@prisma/client";
 
 export async function GET(request: Request) {
   try {
-    const session = await auth();
-    if (!session?.user) return jsonError("Unauthorized", 401);
+    await requirePermission("payments", "view");
 
     const { searchParams } = new URL(request.url);
     const billingType = searchParams.get("billingType") as BillingType | null;

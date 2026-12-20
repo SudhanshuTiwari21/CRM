@@ -57,6 +57,57 @@ export function isRoundTripLegBoundary(segments: FlightSegment[], segmentIndex: 
   return segmentIndex === splitAt - 1;
 }
 
+export function multiCityUsesConnections(segments: FlightSegment[]) {
+  return segments.some((segment) => typeof segment.connectionAfter === "boolean");
+}
+
+/** Whether a layover/stop sits between this segment and the next. */
+export function showsConnectionAfter(
+  tripType: string | null | undefined,
+  segments: FlightSegment[],
+  segmentIndex: number
+) {
+  if (segmentIndex < 0 || segmentIndex >= segments.length - 1) return false;
+  if (tripType === "ROUND_TRIP") return !isRoundTripLegBoundary(segments, segmentIndex);
+  if (tripType === "MULTI_CITY" && multiCityUsesConnections(segments)) {
+    return Boolean(segments[segmentIndex]?.connectionAfter);
+  }
+  return true;
+}
+
+export function showsLayoverBetween(
+  tripType: string | null | undefined,
+  segments: FlightSegment[],
+  segment: FlightSegment
+) {
+  return showsConnectionAfter(tripType, segments, segments.indexOf(segment));
+}
+
+export function inferMultiCityConnections(segments: FlightSegment[]): FlightSegment[] {
+  if (segments.some((segment) => typeof segment.connectionAfter === "boolean")) {
+    return segments.map((segment, index) => ({
+      ...segment,
+      connectionAfter: index < segments.length - 1 ? Boolean(segment.connectionAfter) : false,
+    }));
+  }
+  return segments.map((segment, index) => {
+    const next = segments[index + 1];
+    const sameAirport =
+      Boolean(next) &&
+      Boolean(segment.toAirport?.trim()) &&
+      segment.toAirport.trim().toUpperCase() === next.fromAirport.trim().toUpperCase();
+    return { ...segment, connectionAfter: Boolean(next && sameAirport) };
+  });
+}
+
+export function multiCitySectorStarts(segments: FlightSegment[]) {
+  const starts = [0];
+  for (let i = 0; i < segments.length - 1; i++) {
+    if (!segments[i]?.connectionAfter) starts.push(i + 1);
+  }
+  return starts;
+}
+
 export function buildSectorSummary(segments: FlightSegment[], tripType?: string | null) {
   if (!segments.length) return "";
 

@@ -313,7 +313,7 @@ interface Props {
 
 export function TripProposalPDF({ agency, plan, lead, items, logoSrc }: Props) {
   const days = groupByDay(items);
-  const square = brandUsesSquareLogo(agency.companyName);
+  const square = brandUsesSquareLogo(agency.companyName, agency.logoUrl);
   const nights =
     plan.durationDays && plan.durationDays > 0
       ? Math.max(0, plan.durationDays - 1)

@@ -248,7 +248,7 @@ export function HotelVoucherPDF({ agency, booking, hotel, guests, logoSrc }: Pro
         <View style={styles.headerBand}>
           <View style={styles.headerRow}>
             {logoSrc ? (
-              <PdfLogo src={logoSrc} square={brandUsesSquareLogo(agency.companyName)} />
+              <PdfLogo src={logoSrc} square={brandUsesSquareLogo(agency.companyName, agency.logoUrl)} />
             ) : (
               <Text style={styles.agencyName}>{agency.companyName}</Text>
             )}

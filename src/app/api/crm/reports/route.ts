@@ -1,4 +1,4 @@
-import { auth } from "@/lib/auth";
+import { requirePermission } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { getActiveDbBrand } from "@/lib/brand-context";
 import { parseCashCustomerSnapshot } from "@/lib/cash-customer";
@@ -13,8 +13,7 @@ import { handleApiError, jsonOk, jsonError } from "@/lib/api-utils";
 
 export async function GET(request: Request) {
   try {
-    const session = await auth();
-    if (!session?.user) return jsonError("Unauthorized", 401);
+    await requirePermission("reports", "view");
 
     const { searchParams } = new URL(request.url);
     const periodParam = (searchParams.get("period") || "month") as CashReportPeriod;

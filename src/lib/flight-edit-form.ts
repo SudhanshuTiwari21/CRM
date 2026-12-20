@@ -4,7 +4,7 @@ import type { BookingCustomerContact } from "@/lib/cash-customer";
 import type { FlightPassenger, FlightSegment } from "@/types/booking";
 import { BAGGAGE_PRESETS, CABIN_BAGGAGE_PRESETS } from "@/lib/constants/flight";
 import { buildAddonPlaceholderSegment, fromDbAddonType } from "@/lib/flight-addon";
-import { getReturnLegStartIndex } from "@/lib/flight-layover";
+import { getReturnLegStartIndex, inferMultiCityConnections } from "@/lib/flight-layover";
 import {
   migrateLegacyPassengerSeatsToSegments,
   syncPassengerSeatsFromSegments,
@@ -137,7 +137,9 @@ export function buildFlightEditFormValues(
 ): FlightEditFormValues {
   const rawSegments = (flight.segments as unknown as FlightSegment[]) || [];
   const passengers = (flight.passengers as unknown as FlightPassenger[]) || [];
-  const segments = migrateLegacyPassengerSeatsToSegments(passengers, rawSegments);
+  const migratedSegments = migrateLegacyPassengerSeatsToSegments(passengers, rawSegments);
+  const segments =
+    flight.tripType === "MULTI_CITY" ? inferMultiCityConnections(migratedSegments) : migratedSegments;
   const airline = flight.airline || "IndiGo";
 
   return {

@@ -51,6 +51,11 @@ import {
 } from "@/lib/hotel-edit-form";
 import type { BookingCustomerContact } from "@/lib/cash-customer";
 import { getFirstFormErrorMessage } from "@/lib/form-errors";
+import {
+  EditLedgerCustomerPicker,
+  ledgerSelectionPayload,
+  type EditLedgerSelection,
+} from "@/components/booking/edit-ledger-customer-picker";
 
 type FlightEditWizardForm = Omit<WizardForm, "billingType" | "ledgerMode" | "customerId"> &
   Pick<FlightEditFormValues, "pnr" | "internalNotes">;
@@ -134,6 +139,7 @@ interface EditBookingDialogProps {
   productType: string;
   paymentStatus: string;
   billingType: string;
+  customerId: string;
   customerContact: BookingCustomerContact;
   pnr?: string | null;
   internalNotes?: string | null;
@@ -141,6 +147,32 @@ interface EditBookingDialogProps {
   flight?: FlightBooking | null;
   hotel?: HotelBooking | null;
   visa?: VisaBooking | null;
+}
+
+function initialLedgerSelection(billingType: string, customerId: string): EditLedgerSelection {
+  return {
+    mode: billingType === "LEDGER" ? "EXISTING" : undefined,
+    customerId: billingType === "LEDGER" ? customerId : undefined,
+    billTo: "INDIVIDUAL",
+    contactPerson: "",
+  };
+}
+
+function applyCustomerFieldsToForm(
+  form: { setValue: (name: never, value: never) => void },
+  fields: CustomerEditFieldValues
+) {
+  const set = form.setValue as (name: string, value: unknown, options?: { shouldDirty: boolean }) => void;
+  set("customer.title", fields.title || "Mr", { shouldDirty: true });
+  set("customer.name", fields.name, { shouldDirty: true });
+  set("customer.phone", fields.phone, { shouldDirty: true });
+  set("customer.email", fields.email || "", { shouldDirty: true });
+  set("customer.pan", fields.pan || "", { shouldDirty: true });
+  set("customer.gstin", fields.gstin || "", { shouldDirty: true });
+  set("customer.address", fields.address || "", { shouldDirty: true });
+  set("customer.city", fields.city || "", { shouldDirty: true });
+  set("customer.state", fields.state || "", { shouldDirty: true });
+  set("customer.pincode", fields.pincode || "", { shouldDirty: true });
 }
 
 function buildCustomerPayload(customer: CustomerEditFieldValues) {
@@ -163,6 +195,7 @@ function SimpleEditForm({
   productType,
   paymentStatus,
   billingType,
+  customerId,
   customerContact,
   pnr,
   internalNotes,
@@ -177,6 +210,9 @@ function SimpleEditForm({
   const [paymentMethod, setPaymentMethod] = useState<string>("Cash");
   const [customer, setCustomer] = useState<CustomerEditFieldValues>(() =>
     buildCustomerEditFormValues(customerContact)
+  );
+  const [ledgerSelection, setLedgerSelection] = useState<EditLedgerSelection>(() =>
+    initialLedgerSelection(billingType, customerId)
   );
   const [form, setForm] = useState({
     pnr: pnr || "",
@@ -208,7 +244,11 @@ function SimpleEditForm({
       const payload: Record<string, unknown> = {
         pnr: form.pnr.trim() || undefined,
         internalNotes: form.internalNotes,
-        customer: buildCustomerPayload(customer),
+        customer: {
+          ...buildCustomerPayload(customer),
+          contactPerson: ledgerSelection.contactPerson.trim() || undefined,
+        },
+        ...ledgerSelectionPayload(ledgerSelection),
         regenerateDocuments: true,
         ...buildPaymentPayload(markAsPaid, paymentMethod),
       };
@@ -268,10 +308,15 @@ function SimpleEditForm({
         </EditFormSection>
 
         <EditFormSection title="Customer" description="Contact and billing details on invoice and voucher">
+          <EditLedgerCustomerPicker
+            selection={ledgerSelection}
+            onSelectionChange={setLedgerSelection}
+            onCustomerPicked={(fields) => setCustomer((current) => ({ ...current, ...fields }))}
+          />
           <CustomerEditFieldsControlled
             value={customer}
             onChange={setCustomer}
-            billingType={billingType}
+            billingType={ledgerSelection.mode ? "LEDGER" : billingType}
           />
         </EditFormSection>
 
@@ -439,6 +484,7 @@ function FlightEditForm({
   bookingId,
   flight,
   billingType,
+  customerId,
   customerContact,
   paymentStatus,
   pnr,
@@ -449,6 +495,7 @@ function FlightEditForm({
   bookingId: string;
   flight: FlightBooking;
   billingType: string;
+  customerId: string;
   customerContact: BookingCustomerContact;
   paymentStatus: string;
   pnr?: string | null;
@@ -460,6 +507,9 @@ function FlightEditForm({
   const [loading, setLoading] = useState(false);
   const [markAsPaid, setMarkAsPaid] = useState(false);
   const [paymentMethod, setPaymentMethod] = useState<string>("Cash");
+  const [ledgerSelection, setLedgerSelection] = useState<EditLedgerSelection>(() =>
+    initialLedgerSelection(billingType, customerId)
+  );
 
   const form = useForm<FlightEditWizardForm>({
     resolver: zodResolver(flightEditFormSchema) as Resolver<FlightEditWizardForm>,
@@ -497,6 +547,7 @@ function FlightEditForm({
     try {
       const payload = {
         ...normalizeFlightEditPayload(form.getValues() as FlightEditFormValues),
+        ...ledgerSelectionPayload(ledgerSelection),
         ...buildPaymentPayload(markAsPaid, paymentMethod),
       };
       const res = await fetch(`/api/crm/bookings/${bookingId}`, {
@@ -533,7 +584,15 @@ function FlightEditForm({
         </EditFormSection>
 
         <EditFormSection title="Customer" description="Contact and billing details on invoice and voucher">
-          <CustomerEditFields form={form} billingType={billingType} />
+          <EditLedgerCustomerPicker
+            selection={ledgerSelection}
+            onSelectionChange={setLedgerSelection}
+            onCustomerPicked={(fields, customer) => {
+              applyCustomerFieldsToForm(form, fields);
+              if (customer.gstin) form.setValue("buyerGstin" as never, customer.gstin.toUpperCase() as never);
+            }}
+          />
+          <CustomerEditFields form={form} billingType={ledgerSelection.mode ? "LEDGER" : billingType} />
         </EditFormSection>
 
         <EditFormSection title="Flight Itinerary" description="Segments, passengers, and travel options">
@@ -586,6 +645,7 @@ function HotelEditForm({
   bookingId,
   hotel,
   billingType,
+  customerId,
   customerContact,
   paymentStatus,
   pnr,
@@ -596,6 +656,7 @@ function HotelEditForm({
   bookingId: string;
   hotel: HotelBooking;
   billingType: string;
+  customerId: string;
   customerContact: BookingCustomerContact;
   paymentStatus: string;
   pnr?: string | null;
@@ -607,6 +668,9 @@ function HotelEditForm({
   const [loading, setLoading] = useState(false);
   const [markAsPaid, setMarkAsPaid] = useState(false);
   const [paymentMethod, setPaymentMethod] = useState<string>("Cash");
+  const [ledgerSelection, setLedgerSelection] = useState<EditLedgerSelection>(() =>
+    initialLedgerSelection(billingType, customerId)
+  );
 
   const form = useForm<HotelEditWizardForm>({
     resolver: zodResolver(hotelEditFormSchema) as Resolver<HotelEditWizardForm>,
@@ -641,6 +705,7 @@ function HotelEditForm({
     try {
       const payload = {
         ...normalizeHotelEditPayload(form.getValues() as HotelEditFormValues),
+        ...ledgerSelectionPayload(ledgerSelection),
         ...buildPaymentPayload(markAsPaid, paymentMethod),
       };
       const res = await fetch(`/api/crm/bookings/${bookingId}`, {
@@ -677,7 +742,15 @@ function HotelEditForm({
         </EditFormSection>
 
         <EditFormSection title="Customer" description="Contact and billing details on invoice and voucher">
-          <CustomerEditFields form={form} billingType={billingType} />
+          <EditLedgerCustomerPicker
+            selection={ledgerSelection}
+            onSelectionChange={setLedgerSelection}
+            onCustomerPicked={(fields, customer) => {
+              applyCustomerFieldsToForm(form, fields);
+              if (customer.gstin) form.setValue("buyerGstin" as never, customer.gstin.toUpperCase() as never);
+            }}
+          />
+          <CustomerEditFields form={form} billingType={ledgerSelection.mode ? "LEDGER" : billingType} />
         </EditFormSection>
 
         <EditFormSection title="Hotel Stay" description="Property, dates, room, guests, and policies">
@@ -751,6 +824,7 @@ export function EditBookingDialog({
   productType,
   paymentStatus,
   billingType,
+  customerId,
   customerContact,
   pnr,
   internalNotes,
@@ -822,6 +896,7 @@ export function EditBookingDialog({
               bookingId={bookingId}
               flight={flight}
               billingType={billingType}
+              customerId={customerId}
               customerContact={customerContact}
               paymentStatus={paymentStatus}
               pnr={pnr}
@@ -834,6 +909,7 @@ export function EditBookingDialog({
               bookingId={bookingId}
               hotel={hotel}
               billingType={billingType}
+              customerId={customerId}
               customerContact={customerContact}
               paymentStatus={paymentStatus}
               pnr={pnr}
@@ -847,6 +923,7 @@ export function EditBookingDialog({
               productType={productType}
               paymentStatus={paymentStatus}
               billingType={billingType}
+              customerId={customerId}
               customerContact={customerContact}
               pnr={pnr}
               internalNotes={internalNotes}

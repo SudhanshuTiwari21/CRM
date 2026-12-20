@@ -6,6 +6,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { BookingsTable } from "@/components/booking/bookings-table";
 import { BookingsKanban } from "@/components/booking/bookings-kanban";
 import { Plus } from "lucide-react";
+import { PermissionGate } from "@/components/auth/permission-gate";
 
 export default function BookingsPage() {
   return (
@@ -14,12 +15,14 @@ export default function BookingsPage() {
         title="Bookings"
         description="Manage all flight, hotel, bus, and visa bookings"
         actions={
-          <Button asChild>
-            <Link href="/bookings/new">
-              <Plus className="mr-2 h-4 w-4" />
-              New Booking
-            </Link>
-          </Button>
+          <PermissionGate module="bookings" action="create">
+            <Button asChild>
+              <Link href="/bookings/new">
+                <Plus className="mr-2 h-4 w-4" />
+                New Booking
+              </Link>
+            </Button>
+          </PermissionGate>
         }
       />
 

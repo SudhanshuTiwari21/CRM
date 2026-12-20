@@ -56,12 +56,18 @@ export function ReportsDashboard() {
     if (period === "quarter") params.set("quarter", quarter);
 
     fetch(`/api/crm/reports?${params}`)
-      .then((r) => r.json())
-      .then(setData)
+      .then(async (r) => {
+        const payload = await r.json();
+        if (!r.ok) throw new Error(payload.error || "Could not load reports");
+        setData(payload);
+      })
       .catch(() => setData(null));
   }, [period, year, month, quarter]);
 
   if (!data) return <div className="py-8 text-center text-muted-foreground">Loading reports...</div>;
+  if (!Array.isArray(data.channelMix)) {
+    return <div className="py-8 text-center text-muted-foreground">Reports are not available for this login.</div>;
+  }
 
   const channelData = data.channelMix.map((c) => ({
     name: CHANNEL_LABELS[c.channel as BookingChannel] || c.channel,

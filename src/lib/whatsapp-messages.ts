@@ -279,9 +279,17 @@ export function buildFlightConfirmedMessage(params: {
     ),
     "",
     `*Travel Date*: ${buildTravelDate(segments)}`,
-    flight.tripType !== "ROUND_TRIP" && segments.length > 1 && segments[0]
-      ? `*Layover*: ${layoverDisplay(segments[0], segments[1]) || "See e-ticket for connection details"}`
-      : null,
+    (() => {
+      if (flight.tripType === "ROUND_TRIP" || segments.length < 2) return null;
+      const connectionIndex = segments.findIndex((segment, index) =>
+        index < segments.length - 1 &&
+        (flight.tripType !== "MULTI_CITY" ||
+          typeof segment.connectionAfter !== "boolean" ||
+          segment.connectionAfter)
+      );
+      if (connectionIndex < 0) return null;
+      return `*Layover*: ${layoverDisplay(segments[connectionIndex], segments[connectionIndex + 1]) || "See e-ticket for connection details"}`;
+    })(),
     "",
     `*Passengers*: ${paxCount}`,
     "",

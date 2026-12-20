@@ -25,6 +25,8 @@ export interface FlightSegment {
   departureTerminal?: string;
   /** Per-passenger seats for this leg (round-trip / multi-stop can differ by segment). */
   seats?: Array<{ passengerIndex: number; seat: string }>;
+  /** Multi-city: the next segment is a stop on the same city sector. */
+  connectionAfter?: boolean;
 }
 
 export interface VisaApplicant {

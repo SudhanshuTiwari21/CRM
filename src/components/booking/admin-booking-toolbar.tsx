@@ -1,6 +1,6 @@
 "use client";
 
-import { useSession } from "next-auth/react";
+import { usePermissions } from "@/components/auth/permissions-provider";
 import type { BookingStatus, CancellationCategory, FlightBooking, HotelBooking, ProductType, VisaBooking } from "@prisma/client";
 import type { BookingCustomerContact } from "@/lib/cash-customer";
 import { BookingActions } from "@/components/booking/booking-actions";
@@ -20,6 +20,7 @@ interface AdminBookingToolbarProps {
   cancellationCategory?: CancellationCategory;
   creditEnabled?: boolean;
   billingType: string;
+  customerId: string;
   customerContact: BookingCustomerContact;
   flight?: FlightBooking | null;
   hotel?: HotelBooking | null;
@@ -27,45 +28,45 @@ interface AdminBookingToolbarProps {
 }
 
 export function AdminBookingToolbar(props: AdminBookingToolbarProps) {
-  const { data: session } = useSession();
-  const isAdmin = session?.user?.role === "ADMIN";
+  const { can } = usePermissions();
+  const canEdit = can("bookings", "edit");
+  const canDelete = can("bookings", "delete");
   const showCancel =
-    isAdmin &&
+    can("cancellations", "edit") &&
     props.cancellationCategory &&
     (props.productType === "FLIGHT" || props.productType === "HOTEL");
 
   return (
     <div className="flex flex-wrap gap-2">
-      {isAdmin && (
-        <>
-          <EditBookingDialog
-            bookingId={props.bookingId}
-            productType={props.productType}
-            paymentStatus={props.paymentStatus}
-            billingType={props.billingType}
-            customerContact={props.customerContact}
-            pnr={props.pnr}
-            internalNotes={props.internalNotes}
-            totalAmount={props.totalAmount}
-            flight={props.flight}
-            hotel={props.hotel}
-            visa={props.visa}
-          />
-          {showCancel && (
-            <CancelBookingDialog
-              bookingId={props.bookingId}
-              publicRef={props.publicRef}
-              productType={props.productType}
-              status={props.status}
-              totalAmount={props.totalAmount}
-              category={props.cancellationCategory!}
-              creditEnabled={props.creditEnabled}
-            />
-          )}
-          <DeleteBookingDialog bookingId={props.bookingId} publicRef={props.publicRef} />
-        </>
+      {canEdit && (
+        <EditBookingDialog
+          bookingId={props.bookingId}
+          productType={props.productType}
+          paymentStatus={props.paymentStatus}
+          billingType={props.billingType}
+          customerId={props.customerId}
+          customerContact={props.customerContact}
+          pnr={props.pnr}
+          internalNotes={props.internalNotes}
+          totalAmount={props.totalAmount}
+          flight={props.flight}
+          hotel={props.hotel}
+          visa={props.visa}
+        />
       )}
-      {isAdmin && <BookingActions bookingId={props.bookingId} status={props.status} />}
+      {showCancel && (
+        <CancelBookingDialog
+          bookingId={props.bookingId}
+          publicRef={props.publicRef}
+          productType={props.productType}
+          status={props.status}
+          totalAmount={props.totalAmount}
+          category={props.cancellationCategory!}
+          creditEnabled={props.creditEnabled}
+        />
+      )}
+      {canDelete && <DeleteBookingDialog bookingId={props.bookingId} publicRef={props.publicRef} />}
+      {canEdit && <BookingActions bookingId={props.bookingId} status={props.status} />}
     </div>
   );
 }

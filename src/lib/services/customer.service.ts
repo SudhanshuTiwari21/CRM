@@ -49,7 +49,9 @@ export async function updateExistingCustomerFromBooking(
     pincode?: string;
   }
 ) {
-  const existing = await prisma.customer.findUnique({ where: { id: customerId } });
+  const existing = await prisma.customer.findFirst({
+    where: { id: customerId, brandId: await getActiveDbBrand() },
+  });
   if (!existing) throw new Error("Selected customer not found");
 
   const normalizedPhone = normalizePhone(customer.phone);
@@ -275,9 +277,14 @@ export async function updateCustomerRecord(
   id: string,
   input: CreateCustomerInput
 ) {
+  const brandId = await getActiveDbBrand();
+  const current = await prisma.customer.findFirst({ where: { id, brandId } });
+  if (!current) throw new Error("Customer not found");
+
   const normalizedPhone = normalizePhone(input.phone);
   const duplicate = await prisma.customer.findFirst({
     where: {
+      brandId,
       phone: { in: phoneLookupVariants(input.phone) },
       NOT: { id },
     },
@@ -347,8 +354,9 @@ export async function updateCustomerRecord(
 }
 
 export async function getCustomerWithRelations(id: string) {
-  return prisma.customer.findUnique({
-    where: { id },
+  const brandId = await getActiveDbBrand();
+  return prisma.customer.findFirst({
+    where: { id, brandId },
     include: {
       branches: { orderBy: [{ isPrimary: "desc" }, { createdAt: "asc" }] },
       contacts: { orderBy: [{ isPrimary: "desc" }, { createdAt: "asc" }] },

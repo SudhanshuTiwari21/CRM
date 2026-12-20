@@ -1,12 +1,11 @@
-import { auth } from "@/lib/auth";
+import { requirePermission } from "@/lib/auth";
 import { generateTripPlanPdf, tripPlanPdfFileName } from "@/lib/services/trip-plan-pdf.service";
 import { getTripPlanById } from "@/lib/services/trip-plan.service";
 import { handleApiError, jsonError } from "@/lib/api-utils";
 
 export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const session = await auth();
-    if (!session?.user) return jsonError("Unauthorized", 401);
+    await requirePermission("leads", "view");
 
     const { id } = await params;
     const plan = await getTripPlanById(id);

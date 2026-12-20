@@ -1,4 +1,4 @@
-import { auth } from "@/lib/auth";
+import { requirePermission } from "@/lib/auth";
 import {
   CASH_PAN_THRESHOLD,
   CASH_SALES_RATIO_MAX,
@@ -11,8 +11,7 @@ import { handleApiError, jsonOk, jsonError } from "@/lib/api-utils";
 
 export async function GET(request: Request) {
   try {
-    const session = await auth();
-    if (!session?.user) return jsonError("Unauthorized", 401);
+    await requirePermission("accounting", "view");
 
     const { searchParams } = new URL(request.url);
     const amount = parseFloat(searchParams.get("amount") || "0");

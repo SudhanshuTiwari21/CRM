@@ -1,4 +1,4 @@
-import { requireAdmin } from "@/lib/auth";
+import { requirePermission } from "@/lib/auth";
 import { getWhatsAppConfig } from "@/lib/whatsapp-config";
 import { handleApiError, jsonError, jsonOk } from "@/lib/api-utils";
 
@@ -29,7 +29,7 @@ startxref
 
 export async function POST() {
   try {
-    await requireAdmin();
+    await requirePermission("settings", "edit");
     const config = await getWhatsAppConfig();
     if (!config.accessToken || !config.phoneNumberId) {
       return jsonError("WhatsApp is not configured", 400);
@@ -109,7 +109,7 @@ export async function POST() {
 
 export async function GET() {
   try {
-    await requireAdmin();
+    await requirePermission("settings", "view");
     const config = await getWhatsAppConfig();
     if (!config.accessToken) return jsonError("WhatsApp token is missing", 400);
 

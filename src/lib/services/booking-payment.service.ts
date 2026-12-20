@@ -13,14 +13,15 @@ import type { BillingType } from "@prisma/client";
 import { roundMoney } from "@/lib/payment-allocation";
 import { splitWalletAcrossAllocations } from "@/lib/wallet-payment";
 import { assertWalletFunds } from "@/lib/services/credit.service";
+import { getActiveDbBrand } from "@/lib/brand-context";
 
 export async function recordBookingPayment(
   bookingId: string,
   input: RecordBookingPaymentInput,
   userId: string
 ) {
-  const booking = await prisma.booking.findUnique({
-    where: { id: bookingId },
+  const booking = await prisma.booking.findFirst({
+    where: { id: bookingId, brandId: await getActiveDbBrand() },
     include: {
       payments: true,
       customer: { select: { id: true, creditEnabled: true } },

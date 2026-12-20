@@ -1,4 +1,4 @@
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import type { CrmBrand } from "@prisma/client";
 import {
   BRAND_STORAGE_KEY,
@@ -7,6 +7,7 @@ import {
   type BrandId,
 } from "@/lib/branding";
 import { prisma } from "@/lib/db";
+import { isAuthDisabled } from "@/lib/auth-bypass";
 
 export const BRAND_COOKIE = BRAND_STORAGE_KEY;
 
@@ -19,7 +20,14 @@ export function fromDbBrand(brand: CrmBrand | string | null | undefined): BrandI
   return "book-to-roam";
 }
 
-export async function getActiveBrandId(): Promise<BrandId> {
+async function brandFromRequest(): Promise<BrandId | null> {
+  try {
+    const headerList = await headers();
+    const headerBrand = headerList.get("x-crm-brand");
+    if (isBrandId(headerBrand)) return headerBrand;
+  } catch {
+    // headers() can throw outside a request context
+  }
   try {
     const jar = await cookies();
     const value = jar.get(BRAND_COOKIE)?.value;
@@ -27,7 +35,25 @@ export async function getActiveBrandId(): Promise<BrandId> {
   } catch {
     // cookies() can throw outside a request context
   }
-  return "book-to-roam";
+  return null;
+}
+
+export async function getActiveBrandId(): Promise<BrandId> {
+  const requestBrand = await brandFromRequest();
+
+  if (isAuthDisabled()) {
+    return requestBrand ?? "book-to-roam";
+  }
+
+  try {
+    const { auth } = await import("@/lib/auth");
+    const session = await auth();
+    if (session?.user?.brandId) return fromDbBrand(session.user.brandId);
+  } catch {
+    // auth() can throw outside a request context
+  }
+
+  return requestBrand ?? "book-to-roam";
 }
 
 export async function getActiveDbBrand(): Promise<CrmBrand> {

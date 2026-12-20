@@ -1,4 +1,4 @@
-import { auth } from "@/lib/auth";
+import { requirePermission } from "@/lib/auth";
 import { handleApiError, jsonError, jsonOk } from "@/lib/api-utils";
 import { listDocuments, type DocumentCategory } from "@/lib/services/document-list.service";
 
@@ -6,8 +6,7 @@ const CATEGORIES: DocumentCategory[] = ["all", "flight-ticket", "hotel-voucher",
 
 export async function GET(request: Request) {
   try {
-    const session = await auth();
-    if (!session?.user) return jsonError("Unauthorized", 401);
+    await requirePermission("documents", "view");
 
     const { searchParams } = new URL(request.url);
     const categoryParam = searchParams.get("category") || "all";

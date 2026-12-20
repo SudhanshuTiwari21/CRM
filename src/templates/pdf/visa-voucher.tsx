@@ -39,7 +39,7 @@ export function VisaVoucherPDF({ agency, booking, visa, applicants, logoSrc }: P
       <Page size="A4" style={styles.page}>
         <View style={styles.header}>
           {logoSrc ? (
-            <PdfLogo src={logoSrc} square={brandUsesSquareLogo(agency.companyName)} />
+            <PdfLogo src={logoSrc} square={brandUsesSquareLogo(agency.companyName, agency.logoUrl)} />
           ) : (
             <Text style={styles.title}>{agency.companyName}</Text>
           )}

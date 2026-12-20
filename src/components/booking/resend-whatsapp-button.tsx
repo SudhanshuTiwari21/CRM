@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { useSession } from "next-auth/react";
+import { usePermissions } from "@/components/auth/permissions-provider";
 import { Loader2, MessageCircle } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -14,10 +14,10 @@ export function ResendWhatsAppButton({
   bookingId: string;
   label?: string;
 }) {
-  const { data: session } = useSession();
+  const { can } = usePermissions();
   const router = useRouter();
   const [loading, setLoading] = useState(false);
-  if (session?.user?.role !== "ADMIN") return null;
+  if (!can("bookings", "edit")) return null;
 
   async function resend() {
     setLoading(true);

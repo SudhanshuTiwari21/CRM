@@ -1,12 +1,11 @@
-import { auth } from "@/lib/auth";
+import { requireAnyPermission } from "@/lib/auth";
 import { findCustomerByPhone } from "@/lib/services/customer.service";
 import { handleApiError, jsonOk, jsonError } from "@/lib/api-utils";
 import { normalizePhone } from "@/lib/phone";
 
 export async function GET(request: Request) {
   try {
-    const session = await auth();
-    if (!session?.user) return jsonError("Unauthorized", 401);
+    await requireAnyPermission([{"module":"customers","action":"view"},{"module":"payments","action":"create"},{"module":"bookings","action":"create"}]);
 
     const rawPhone = new URL(request.url).searchParams.get("phone")?.trim();
     if (!rawPhone || normalizePhone(rawPhone).length < 10) {

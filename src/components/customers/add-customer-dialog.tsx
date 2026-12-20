@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { useSession } from "next-auth/react";
+import { usePermissions } from "@/components/auth/permissions-provider";
 import { Building2, Loader2, Plus, Trash2, User, Search } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -81,8 +81,8 @@ const emptyContact = (): ContactForm => ({
 
 export function AddCustomerDialog({ customer, trigger }: AddCustomerDialogProps) {
   const router = useRouter();
-  const { data: session } = useSession();
-  const isAdmin = session?.user?.role === "ADMIN";
+  const { can } = usePermissions();
+  const isAdmin = can("accounting", "edit");
   const isEdit = !!customer;
   const [open, setOpen] = useState(false);
   const [step, setStep] = useState<"type" | "form">(isEdit ? "form" : "type");

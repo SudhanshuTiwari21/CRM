@@ -1,0 +1,60 @@
+import { requirePermission } from "@/lib/auth";
+import { prisma } from "@/lib/db";
+import { hash } from "bcryptjs";
+import { z } from "zod";
+import { handleApiError, jsonOk, jsonError } from "@/lib/api-utils";
+import { getActiveDbBrand } from "@/lib/brand-context";
+
+const updateUserSchema = z.object({
+  name: z.string().min(2).optional(),
+  roleId: z.string().min(1).optional(),
+  active: z.boolean().optional(),
+  password: z.string().min(6).optional(),
+});
+
+export async function PATCH(request: Request, { params }: { params: Promise<{ id: string }> }) {
+  try {
+    const session = await requirePermission("users", "edit");
+    const brandId = await getActiveDbBrand();
+    const { id } = await params;
+    const data = updateUserSchema.parse(await request.json());
+
+    const existing = await prisma.user.findFirst({ where: { id, brandId } });
+    if (!existing) return jsonError("User not found", 404);
+
+    let nextRole = existing.role;
+    let nextRoleId = existing.roleId;
+    if (data.roleId) {
+      const role = await prisma.crmRole.findFirst({ where: { id: data.roleId, brandId } });
+      if (!role) return jsonError("Role not found", 404);
+      nextRole = role.systemKey === "ADMIN" ? "ADMIN" : "AGENT";
+      nextRoleId = role.id;
+    }
+
+    if (existing.id === session.user.id && data.active === false) {
+      return jsonError("You cannot deactivate your own login", 400);
+    }
+
+    if (existing.role === "ADMIN" && (nextRole !== "ADMIN" || data.active === false)) {
+      const adminCount = await prisma.user.count({
+        where: { brandId, role: "ADMIN", active: true, id: { not: existing.id } },
+      });
+      if (adminCount === 0) return jsonError("Keep at least one active administrator", 400);
+    }
+
+    const user = await prisma.user.update({
+      where: { id },
+      data: {
+        name: data.name?.trim() || undefined,
+        role: nextRole,
+        roleId: nextRoleId,
+        active: data.active,
+        passwordHash: data.password ? await hash(data.password, 12) : undefined,
+      },
+      select: { id: true, name: true, email: true, role: true, roleId: true, active: true },
+    });
+    return jsonOk(user);
+  } catch (error) {
+    return handleApiError(error);
+  }
+}

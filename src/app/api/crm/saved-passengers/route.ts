@@ -1,4 +1,4 @@
-import { auth } from "@/lib/auth";
+import { requireAnyPermission } from "@/lib/auth";
 import {
   listSavedPassengers,
   upsertSavedPassenger,
@@ -8,8 +8,7 @@ import { handleApiError, jsonError, jsonOk } from "@/lib/api-utils";
 
 export async function GET(request: Request) {
   try {
-    const session = await auth();
-    if (!session?.user) return jsonError("Unauthorized", 401);
+    await requireAnyPermission([{"module":"customers","action":"view"},{"module":"bookings","action":"create"}]);
 
     const { searchParams } = new URL(request.url);
     const search = searchParams.get("search") || undefined;
@@ -22,8 +21,7 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const session = await auth();
-    if (!session?.user) return jsonError("Unauthorized", 401);
+    const session = await requireAnyPermission([{"module":"customers","action":"edit"},{"module":"bookings","action":"create"}]);
 
     const body = await request.json();
     const data = upsertSavedPassengerSchema.parse(body);

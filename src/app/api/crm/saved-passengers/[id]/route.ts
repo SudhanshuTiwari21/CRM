@@ -1,4 +1,4 @@
-import { auth } from "@/lib/auth";
+import { requireAnyPermission } from "@/lib/auth";
 import { deleteSavedPassenger } from "@/lib/services/saved-passenger.service";
 import { handleApiError, jsonError, jsonOk } from "@/lib/api-utils";
 
@@ -7,8 +7,7 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const session = await auth();
-    if (!session?.user) return jsonError("Unauthorized", 401);
+    await requireAnyPermission([{"module":"customers","action":"edit"},{"module":"bookings","action":"create"}]);
 
     const { id } = await params;
     await deleteSavedPassenger(id);

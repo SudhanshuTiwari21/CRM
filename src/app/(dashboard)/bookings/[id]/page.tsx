@@ -17,7 +17,7 @@ import type { FlightSegment, FlightPassenger, HotelGuest, BusPassenger, VisaAppl
 import { normalizeHotelRooms } from "@/lib/hotel-rooms";
 import { buildBaseFareLines, passengerFareLabel } from "@/lib/flight-fare-breakup";
 import { addonDetailLines, addonTypeLabel } from "@/lib/flight-addon";
-import { buildSectorSummary, connectionGapText, connectionGapTitle, itineraryBadgeLabel } from "@/lib/flight-layover";
+import { buildSectorSummary, connectionGapText, connectionGapTitle, itineraryBadgeLabel, multiCityUsesConnections, showsConnectionAfter } from "@/lib/flight-layover";
 import { resolveCancellationCategory, computeB2BNetRefund } from "@/lib/cancellation-category";
 import { getBookingCustomerContact, formatBillingAddress } from "@/lib/cash-customer";
 import { passengerHasFrequentFlyer } from "@/lib/frequent-flyer";
@@ -27,12 +27,14 @@ import { FreqFlyerStatusPanel } from "@/components/booking/freq-flyer-status-pan
 import { SpecialAssistanceStatusPanel } from "@/components/booking/special-assistance-status-panel";
 import { ArrowLeft } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { getActiveDbBrand } from "@/lib/brand-context";
 
 export default async function BookingDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
 
-  const booking = await prisma.booking.findUnique({
-    where: { id },
+  const brandId = await getActiveDbBrand();
+  const booking = await prisma.booking.findFirst({
+    where: { id, brandId },
     include: {
       customer: true,
       assignedAgent: { select: { name: true, email: true } },
@@ -57,7 +59,7 @@ export default async function BookingDetailPage({ params }: { params: Promise<{ 
   if (!booking) notFound();
 
   const agents = await prisma.user.findMany({
-    where: { active: true },
+    where: { active: true, brandId },
     select: { id: true, name: true },
     orderBy: { name: "asc" },
   });
@@ -129,6 +131,7 @@ export default async function BookingDetailPage({ params }: { params: Promise<{ 
               cancellationCategory={cancellationCategory}
               creditEnabled={booking.customer.creditEnabled}
               billingType={booking.billingType}
+              customerId={booking.customerId}
               customerContact={displayCustomer}
               flight={booking.flightBooking}
               hotel={booking.hotelBooking}
@@ -315,7 +318,10 @@ export default async function BookingDetailPage({ params }: { params: Promise<{ 
                         </div>
                       )}
                     </div>
-                    {i < arr.length - 1 && (
+                    {i < arr.length - 1 &&
+                      (booking.flightBooking!.tripType !== "MULTI_CITY" ||
+                        !multiCityUsesConnections(arr) ||
+                        showsConnectionAfter(booking.flightBooking!.tripType, arr, i)) && (
                       <div className="ml-6 rounded-lg border border-dashed border-amber-300 bg-amber-50/50 px-4 py-3 text-sm dark:border-amber-700 dark:bg-amber-950/20">
                         <p className="font-medium text-amber-900 dark:text-amber-100">
                           {connectionGapTitle(booking.flightBooking!.tripType, i, arr)}

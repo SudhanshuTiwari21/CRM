@@ -1,4 +1,4 @@
-import { auth } from "@/lib/auth";
+import { requirePermission } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { createOfflineBooking } from "@/lib/services/booking.service";
 import { offlineBookingSchema } from "@/lib/validators/booking";
@@ -8,8 +8,7 @@ import type { BookingStatus, BookingChannel, ProductType, Prisma } from "@prisma
 
 export async function GET(request: Request) {
   try {
-    const session = await auth();
-    if (!session?.user) return jsonError("Unauthorized", 401);
+    await requirePermission("bookings", "view");
 
     const { searchParams } = new URL(request.url);
     const page = parseInt(searchParams.get("page") || "1", 10);
@@ -74,8 +73,7 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const session = await auth();
-    if (!session?.user) return jsonError("Unauthorized", 401);
+    const session = await requirePermission("bookings", "create");
 
     const body = await request.json();
     const input = offlineBookingSchema.parse(body);

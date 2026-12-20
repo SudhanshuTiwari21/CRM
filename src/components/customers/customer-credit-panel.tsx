@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useSession } from "next-auth/react";
+import { usePermissions } from "@/components/auth/permissions-provider";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -32,8 +32,8 @@ interface CustomerCreditPanelProps {
 }
 
 export function CustomerCreditPanel({ customerId, initial }: CustomerCreditPanelProps) {
-  const { data: session } = useSession();
-  const isAdmin = session?.user?.role === "ADMIN";
+  const { can } = usePermissions();
+  const isAdmin = can("customers", "edit") && can("accounting", "edit");
   const [loading, setLoading] = useState(!initial);
   const [saving, setSaving] = useState(false);
   const [creditEnabled, setCreditEnabled] = useState(initial?.creditEnabled ?? false);

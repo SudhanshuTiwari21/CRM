@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { requireAdmin } from "@/lib/auth";
+import { requirePermission } from "@/lib/auth";
 import { handleApiError, jsonOk } from "@/lib/api-utils";
 import { generateCombinedInvoice } from "@/lib/services/combined-invoice.service";
 
@@ -9,7 +9,7 @@ const bodySchema = z.object({
 
 export async function POST(request: Request) {
   try {
-    const session = await requireAdmin();
+    const session = await requirePermission("accounting", "edit");
     const body = bodySchema.parse(await request.json());
     const result = await generateCombinedInvoice(body.bookingIds, session.user.id);
     return jsonOk({

@@ -1,9 +1,10 @@
-import { auth } from "@/lib/auth";
+import { requirePermission } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { logActivity } from "@/lib/services/activity.service";
 import { notifyHotelExtraServices } from "@/lib/services/hotel-extra-services-notify.service";
 import { handleApiError, jsonOk, jsonError } from "@/lib/api-utils";
 import { z } from "zod";
+import { getActiveDbBrand } from "@/lib/brand-context";
 
 const schema = z.object({
   extraServicesNotifiedToHotel: z.boolean().optional(),
@@ -13,14 +14,13 @@ const schema = z.object({
 
 export async function PATCH(request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const session = await auth();
-    if (!session?.user) return jsonError("Unauthorized", 401);
+    const session = await requirePermission("bookings", "edit");
 
     const { id } = await params;
     const body = schema.parse(await request.json());
 
-    const booking = await prisma.booking.findUnique({
-      where: { id },
+    const booking = await prisma.booking.findFirst({
+      where: { id, brandId: await getActiveDbBrand() },
       include: { hotelBooking: true },
     });
     if (!booking) return jsonError("Booking not found", 404);

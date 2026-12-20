@@ -1,4 +1,4 @@
-import { auth, requireAdmin } from "@/lib/auth";
+import { requirePermission } from "@/lib/auth";
 import { sendTestEmail } from "@/lib/mailer";
 import { getSmtpConfig, getSmtpStatus } from "@/lib/smtp-config";
 import { handleApiError, jsonOk, jsonError } from "@/lib/api-utils";
@@ -10,8 +10,7 @@ const testSchema = z.object({
 
 export async function GET() {
   try {
-    const session = await auth();
-    if (!session?.user) return jsonError("Unauthorized", 401);
+    await requirePermission("settings", "view");
 
     const config = await getSmtpConfig();
     return jsonOk(getSmtpStatus(config));
@@ -22,7 +21,7 @@ export async function GET() {
 
 export async function POST(request: Request) {
   try {
-    const session = await requireAdmin();
+    const session = await requirePermission("settings", "edit");
     const body = await request.json().catch(() => ({}));
     const { to } = testSchema.parse(body);
 

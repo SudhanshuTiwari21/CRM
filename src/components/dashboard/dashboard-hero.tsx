@@ -11,6 +11,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { CommandPalette } from "@/components/command-palette";
 import { useBranding } from "@/components/branding/branding-provider";
+import { PermissionGate } from "@/components/auth/permission-gate";
 
 interface DashboardHeroProps {
   userName?: string | null;
@@ -77,12 +78,14 @@ export function DashboardHero({ userName, processingCount, pendingPnr }: Dashboa
               </span>
             )}
           </Button>
-          <Button asChild className="bg-white text-[#1e3a8a] shadow-lg hover:bg-blue-50">
-            <Link href="/bookings/new">
-              <Plus className="mr-2 h-4 w-4" />
-              New Booking
-            </Link>
-          </Button>
+          <PermissionGate module="bookings" action="create">
+            <Button asChild className="bg-white text-[#1e3a8a] shadow-lg hover:bg-blue-50">
+              <Link href="/bookings/new">
+                <Plus className="mr-2 h-4 w-4" />
+                New Booking
+              </Link>
+            </Button>
+          </PermissionGate>
         </div>
       </div>
     </div>

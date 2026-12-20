@@ -4,7 +4,7 @@ import { getEmailLogoSrc, emailResponsiveStyles, emailLogoImgHtml } from "@/lib/
 import { getAirportDisplay } from "@/lib/airport-names";
 import { groupSegments, voucherPaymentBreakdown, cabinClassDisplay } from "@/lib/voucher-format";
 import { formatFlightWallClock, parseFlightDateTime } from "@/lib/flight-datetime";
-import { formatSegmentDuration, computeLayoverDuration, layoverCityLabel } from "@/lib/flight-layover";
+import { formatSegmentDuration, computeLayoverDuration, layoverCityLabel, showsLayoverBetween } from "@/lib/flight-layover";
 import { passengerDisplayName } from "@/lib/flight-fare-breakup";
 import { toTitleCase } from "@/lib/utils";
 import { buildEmailCopyrightHtml, buildEmailSocialButtonsHtml } from "@/lib/email-footer";
@@ -242,7 +242,7 @@ function visualFlightDetailsHtml(params: {
 
     const segmentCards = group.segments.map((seg, i) => {
       const card = visualSegmentCardHtml(seg, params.flight);
-      if (i < group.segments.length - 1) {
+      if (i < group.segments.length - 1 && showsLayoverBetween(params.flight.tripType, params.segments, seg)) {
         return card + layoverRowHtml(seg, group.segments[i + 1]);
       }
       return card;

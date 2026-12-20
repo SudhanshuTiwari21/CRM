@@ -11,12 +11,14 @@ import { PRODUCT_LABELS } from "@/lib/constants";
 import { Button } from "@/components/ui/button";
 import { ArrowLeft, Building2, User } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { getActiveDbBrand } from "@/lib/brand-context";
+import { PermissionGate } from "@/components/auth/permission-gate";
 
 export default async function CustomerDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
 
-  const customer = await prisma.customer.findUnique({
-    where: { id },
+  const customer = await prisma.customer.findFirst({
+    where: { id, brandId: await getActiveDbBrand() },
     include: {
       branches: { orderBy: [{ isPrimary: "desc" }, { createdAt: "asc" }] },
       contacts: { orderBy: [{ isPrimary: "desc" }, { createdAt: "asc" }] },
@@ -78,10 +80,12 @@ export default async function CustomerDetailPage({ params }: { params: Promise<{
         title={customer.name}
         description={customer.phone}
         actions={
-          <AddCustomerDialog
-            customer={editCustomer}
-            trigger={<Button variant="outline">Edit</Button>}
-          />
+          <PermissionGate module="customers" action="edit">
+            <AddCustomerDialog
+              customer={editCustomer}
+              trigger={<Button variant="outline">Edit</Button>}
+            />
+          </PermissionGate>
         }
       />
 

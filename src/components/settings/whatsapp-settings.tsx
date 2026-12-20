@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useSession } from "next-auth/react";
+import { usePermissions } from "@/components/auth/permissions-provider";
 import { toast } from "sonner";
 import { Loader2, MessageCircle, CheckCircle2, XCircle } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -35,7 +35,7 @@ export function WhatsAppSettings({
   whatsappApiVersion,
   onSave,
 }: WhatsAppSettingsProps) {
-  const { data: session } = useSession();
+  const { can } = usePermissions();
   const [status, setStatus] = useState<WhatsAppStatus | null>(null);
   const [testTo, setTestTo] = useState("");
   const [loading, setLoading] = useState(false);
@@ -95,7 +95,7 @@ export function WhatsAppSettings({
     }
   }
 
-  if (session?.user?.role !== "ADMIN") {
+  if (!can("settings", "edit")) {
     return (
       <Card>
         <CardContent className="py-8 text-center text-muted-foreground">

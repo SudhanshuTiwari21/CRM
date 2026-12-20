@@ -1,4 +1,5 @@
-import { auth } from "@/lib/auth";
+import { requirePermission, requireAnyPermission } from "@/lib/auth";
+import { accessAllows, loadUserAccess } from "@/lib/role-access";
 import { prisma } from "@/lib/db";
 import { createCustomerSchema } from "@/lib/validators/customer";
 import { createCustomerRecord, customerListInclude } from "@/lib/services/customer.service";
@@ -9,8 +10,7 @@ import { CASH_WALK_IN_PHONE } from "@/lib/cash-customer";
 
 export async function GET(request: Request) {
   try {
-    const session = await auth();
-    if (!session?.user) return jsonError("Unauthorized", 401);
+    await requireAnyPermission([{"module":"customers","action":"view"},{"module":"bookings","action":"create"},{"module":"payments","action":"create"}]);
 
     const { searchParams } = new URL(request.url);
     const search = searchParams.get("search") || "";
@@ -63,13 +63,14 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const session = await auth();
-    if (!session?.user) return jsonError("Unauthorized", 401);
+    const session = await requirePermission("customers", "create");
+    const access = await loadUserAccess(session.user.id);
 
     const body = await request.json();
     const data = createCustomerSchema.parse(body);
-    const isAdmin = session.user.role === "ADMIN";
-    const customer = await createCustomerRecord(data, { creditLimitAllowed: isAdmin });
+    const customer = await createCustomerRecord(data, {
+      creditLimitAllowed: Boolean(access && accessAllows(access, "accounting", "edit")),
+    });
 
     return jsonOk(customer, 201);
   } catch (error) {

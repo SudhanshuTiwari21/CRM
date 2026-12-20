@@ -1,4 +1,4 @@
-import { auth } from "@/lib/auth";
+import { requirePermission } from "@/lib/auth";
 import { jsonError, jsonOk, handleApiError } from "@/lib/api-utils";
 import {
   cancelFlightWatchBooking,
@@ -9,8 +9,7 @@ type Params = { params: Promise<{ id: string }> };
 
 export async function GET(_request: Request, { params }: Params) {
   try {
-    const session = await auth();
-    if (!session?.user) return jsonError("Unauthorized", 401);
+    await requirePermission("flightTracking", "view");
 
     const { id } = await params;
     const booking = await getFlightWatchBooking(id);
@@ -24,8 +23,7 @@ export async function GET(_request: Request, { params }: Params) {
 
 export async function DELETE(_request: Request, { params }: Params) {
   try {
-    const session = await auth();
-    if (!session?.user) return jsonError("Unauthorized", 401);
+    await requirePermission("flightTracking", "delete");
 
     const { id } = await params;
     const booking = await cancelFlightWatchBooking(id);
