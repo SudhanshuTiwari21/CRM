@@ -114,6 +114,31 @@ export function CustomerBillingSection({ form, onCreditAvailabilityChange }: Cus
   }, [billingType, ledgerMode, customerSearch, fetchCustomers]);
 
   useEffect(() => {
+    if (billingType !== "LEDGER" || ledgerMode !== "EXISTING" || !customerId) {
+      return;
+    }
+    const phone = form.getValues("customer.phone");
+    if (!phone) return;
+
+    let cancelled = false;
+    const params = new URLSearchParams({ limit: "10", page: "1", search: phone });
+    fetch(`/api/crm/customers?${params}`)
+      .then(async (res) => {
+        const { ok, data } = await parseApiResponse(res);
+        if (!ok || cancelled) return;
+        const match = ((data.customers as CustomerOption[]) || []).find((c) => c.id === customerId);
+        if (!match) return;
+        setCustomerOptions((prev) => (prev.some((c) => c.id === match.id) ? prev : [match, ...prev]));
+        setSelectedBranches(match.branches || []);
+      })
+      .catch(() => undefined);
+
+    return () => {
+      cancelled = true;
+    };
+  }, [billingType, ledgerMode, customerId, form]);
+
+  useEffect(() => {
     if (billingType !== "CASH") {
       setCashCompliance(null);
       return;

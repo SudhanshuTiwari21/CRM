@@ -30,6 +30,7 @@ import { Badge } from "@/components/ui/badge";
 import { getActiveDbBrand } from "@/lib/brand-context";
 import { getFlightTrackerStatus } from "@/lib/flightbyte/client";
 import { BookingFlightTracking } from "@/components/booking/booking-flight-tracking";
+import { CloneBookingButton } from "@/components/booking/clone-booking-button";
 
 export default async function BookingDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -124,6 +125,7 @@ export default async function BookingDetailPage({ params }: { params: Promise<{ 
         description={`${PRODUCT_LABELS[booking.productType]} • ${CHANNEL_LABELS[booking.channel]}`}
         actions={
           <div className="flex flex-wrap gap-2">
+            <CloneBookingButton bookingId={booking.id} />
             <BookingQuickActions bookingId={booking.id} agents={agents} />
             {canConfirmPnr && (
               <ConfirmPnrDialog

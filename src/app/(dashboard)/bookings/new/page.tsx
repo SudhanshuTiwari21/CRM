@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import { Header } from "@/components/layout/header";
 import { OfflineBookingWizard } from "@/components/booking/offline-booking-wizard";
 
@@ -6,9 +7,11 @@ export default function NewBookingPage() {
     <div>
       <Header
         title="New Offline Booking"
-        description="Create an offline booking - saved as Processing until PNR is entered"
+        description="Create an offline booking, or clone an existing one to autofill the form"
       />
-      <OfflineBookingWizard />
+      <Suspense fallback={<div className="py-8 text-center text-muted-foreground">Loading booking form...</div>}>
+        <OfflineBookingWizard />
+      </Suspense>
     </div>
   );
 }

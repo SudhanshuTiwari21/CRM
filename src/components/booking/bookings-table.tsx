@@ -24,6 +24,8 @@ import { specialAssistanceStatusLabel } from "@/lib/special-assistance";
 import { ChevronLeft, ChevronRight, FileStack, Search } from "lucide-react";
 import { parseApiResponse } from "@/lib/parse-api-response";
 import { toast } from "sonner";
+import { CloneBookingButton } from "@/components/booking/clone-booking-button";
+import { usePermissions } from "@/components/auth/permissions-provider";
 
 interface BookingRow {
   id: string;
@@ -46,6 +48,8 @@ interface BookingRow {
 const columnHelper = createColumnHelper<BookingRow>();
 
 export function BookingsTable() {
+  const { can } = usePermissions();
+  const canClone = can("bookings", "create");
   const searchParams = useSearchParams();
   const [data, setData] = useState<BookingRow[]>([]);
   const [total, setTotal] = useState(0);
@@ -162,9 +166,12 @@ export function BookingsTable() {
       columnHelper.accessor("publicRef", {
         header: "Booking ID",
         cell: (info) => (
-          <Link href={`/bookings/${info.row.original.id}`} className="font-medium text-primary hover:underline">
-            {info.getValue()}
-          </Link>
+          <div className="flex flex-col items-start gap-1">
+            <Link href={`/bookings/${info.row.original.id}`} className="font-medium text-primary hover:underline">
+              {info.getValue()}
+            </Link>
+            {canClone ? <CloneBookingButton bookingId={info.row.original.id} /> : null}
+          </div>
         ),
       }),
       columnHelper.accessor("customer.name", { header: "Customer" }),
@@ -233,7 +240,7 @@ export function BookingsTable() {
         cell: (info) => <span className="text-sm text-muted-foreground">{formatDateTime(info.getValue())}</span>,
       }),
     ],
-    [allPageSelected, selectedIds]
+    [allPageSelected, selectedIds, canClone]
   );
 
   const table = useReactTable({

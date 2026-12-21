@@ -1,7 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useForm, useFieldArray, type Resolver } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -37,6 +37,8 @@ import {
 import { normalizePhone } from "@/lib/phone";
 import type { ParsedTicketResult } from "@/lib/services/ticket-parse.service";
 import { normalizeHotelRooms, totalsFromHotelRooms } from "@/lib/hotel-rooms";
+import { buildCloneWizardPatch, type CloneBookingSource } from "@/lib/booking-clone";
+import { CloneBookingPicker } from "@/components/booking/clone-booking-picker";
 
 const baseCustomer = {
   title: "Mr",
@@ -245,8 +247,12 @@ const wizardResolver: Resolver<WizardForm> = (values, context, options) => {
 
 export function OfflineBookingWizard() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const cloneFrom = searchParams.get("cloneFrom");
   const [loading, setLoading] = useState(false);
   const [productType, setProductType] = useState<"FLIGHT" | "HOTEL" | "BUS" | "VISA">("FLIGHT");
+  const [clonedFromRef, setClonedFromRef] = useState<string | null>(null);
+  const [cloneLoading, setCloneLoading] = useState(false);
 
   const form = useForm<WizardForm>({
     resolver: wizardResolver,
@@ -364,6 +370,47 @@ export function OfflineBookingWizard() {
     append: appendVisaApplicant,
     remove: removeVisaApplicant,
   } = useFieldArray({ control: form.control, name: "visaApplicants" });
+
+  useEffect(() => {
+    if (!cloneFrom) {
+      if (clonedFromRef) {
+        form.reset();
+        setProductType("FLIGHT");
+        setClonedFromRef(null);
+      }
+      return;
+    }
+
+    let cancelled = false;
+    setCloneLoading(true);
+    fetch(`/api/crm/bookings/${cloneFrom}`)
+      .then(async (res) => {
+        const { ok, data, error } = await parseApiResponse(res);
+        if (!ok) throw new Error(error || "Could not load that booking");
+        if (cancelled) return;
+        const patch = buildCloneWizardPatch(data as unknown as CloneBookingSource);
+        form.reset({
+          ...(form.formState.defaultValues as WizardForm),
+          ...patch.values,
+        } as WizardForm);
+        setProductType(patch.productType);
+        setClonedFromRef(patch.publicRef);
+      })
+      .catch((error: unknown) => {
+        if (!cancelled) {
+          toast.error(error instanceof Error ? error.message : "Could not clone that booking");
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setCloneLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+    // Reload only when the selected source booking changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cloneFrom]);
 
   function applyTicketExtraction(result: ParsedTicketResult) {
     const nextProduct = result.productType as typeof productType;
@@ -829,6 +876,16 @@ export function OfflineBookingWizard() {
       noValidate
       className="space-y-6"
     >
+      <CloneBookingPicker activeRef={clonedFromRef} />
+      {cloneLoading && (
+        <p className="text-sm text-muted-foreground">Filling the form from the selected booking...</p>
+      )}
+      {clonedFromRef && !cloneLoading && (
+        <p className="rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-sm text-sky-950 dark:border-sky-900 dark:bg-sky-950/30 dark:text-sky-100">
+          Filled from {clonedFromRef}. Review the details, then create a new booking. Confirmation and ticket numbers are left blank.
+        </p>
+      )}
+
       {productType !== "VISA" && (
         <TicketUploadPanel productType={productType} onExtracted={applyTicketExtraction} />
       )}

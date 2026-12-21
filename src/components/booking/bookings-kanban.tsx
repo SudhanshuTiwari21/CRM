@@ -8,6 +8,7 @@ import { StatusBadge } from "@/components/booking/status-badge";
 import { PRODUCT_LABELS, CHANNEL_LABELS } from "@/lib/constants";
 import { formatCurrency } from "@/lib/utils";
 import type { BookingStatus } from "@prisma/client";
+import { CloneBookingButton } from "@/components/booking/clone-booking-button";
 
 const KANBAN_COLUMNS: BookingStatus[] = ["PROCESSING", "CONFIRMED", "TICKET_SENT", "FAILED"];
 
@@ -49,8 +50,8 @@ export function BookingsKanban() {
           </div>
           <div className="space-y-2">
             {(grouped[status] || []).map((booking) => (
-              <Link key={booking.id} href={`/bookings/${booking.id}`}>
-                <Card className="cursor-pointer transition-shadow hover:shadow-md">
+              <Card key={booking.id} className="transition-shadow hover:shadow-md">
+                <Link href={`/bookings/${booking.id}`}>
                   <CardHeader className="p-4 pb-2">
                     <CardTitle className="text-sm font-semibold">{booking.publicRef}</CardTitle>
                   </CardHeader>
@@ -69,8 +70,11 @@ export function BookingsKanban() {
                       <span className="font-medium text-foreground">{formatCurrency(booking.totalAmount)}</span>
                     </div>
                   </CardContent>
-                </Card>
-              </Link>
+                </Link>
+                <div className="px-4 pb-4">
+                  <CloneBookingButton bookingId={booking.id} />
+                </div>
+              </Card>
             ))}
           </div>
         </div>
