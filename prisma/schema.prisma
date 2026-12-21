@@ -324,6 +324,7 @@ model LoginChallenge {
 
 model SavedPassenger {
   id                   String   @id @default(cuid())
+  brandId              CrmBrand @default(BOOK_TO_ROAM)
   title                String   @default("Mr")
   firstName            String
   lastName             String?
@@ -349,6 +350,7 @@ model SavedPassenger {
 
   createdBy User? @relation(fields: [createdById], references: [id], onDelete: SetNull)
 
+  @@index([brandId])
   @@index([firstName])
   @@index([lastName])
   @@index([createdAt])
@@ -689,22 +691,29 @@ model LeadTask {
 
 model AirlineProfile {
   id        String   @id @default(cuid())
-  name      String   @unique
+  brandId   CrmBrand @default(BOOK_TO_ROAM)
+  name      String
   iataCode  String?
   logoUrl   String?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
+  @@unique([brandId, name])
+  @@index([brandId])
   @@index([name])
 }
 
 model AgencyMsme {
   id        String   @id @default(cuid())
+  brandId   CrmBrand @default(BOOK_TO_ROAM)
   label     String
-  number    String   @unique
+  number    String
   isDefault Boolean  @default(false)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+
+  @@unique([brandId, number])
+  @@index([brandId])
 }
 
 model FlightBooking {
@@ -759,7 +768,8 @@ model FlightBooking {
 
 model HotelProfile {
   id           String   @id @default(cuid())
-  name         String   @unique
+  brandId      CrmBrand @default(BOOK_TO_ROAM)
+  name         String
   address      String
   city         String?
   country      String?
@@ -775,6 +785,8 @@ model HotelProfile {
 
   hotelBookings HotelBooking[]
 
+  @@unique([brandId, name])
+  @@index([brandId])
   @@index([name])
 }
 
@@ -1031,6 +1043,7 @@ model AgencySettings {
   smtpPort         Int?
   smtpUser         String?
   smtpFrom         String?
+  smtpPass         String?
   whatsappEnabled       Boolean @default(false)
   whatsappPhoneNumberId String?
   whatsappApiVersion    String  @default("v21.0")

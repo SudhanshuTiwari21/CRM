@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/db";
 import type { Prisma } from "@prisma/client";
+import { getActiveDbBrand } from "@/lib/brand-context";
 import { normalizeHotelEmails } from "@/lib/validators/hotel";
 
 export interface HotelProfileInput {
@@ -15,9 +16,10 @@ export interface HotelProfileInput {
 }
 
 export async function upsertHotelProfile(input: HotelProfileInput) {
+  const brandId = await getActiveDbBrand();
   const normalizedName = input.name.trim();
   const existing = await prisma.hotelProfile.findUnique({
-    where: { name: normalizedName },
+    where: { brandId_name: { brandId, name: normalizedName } },
   });
 
   let email: string | null;
@@ -51,7 +53,7 @@ export async function upsertHotelProfile(input: HotelProfileInput) {
   }
 
   return prisma.hotelProfile.upsert({
-    where: { name: normalizedName },
+    where: { brandId_name: { brandId, name: normalizedName } },
     update: {
       address: input.address,
       city: input.city,
@@ -63,6 +65,7 @@ export async function upsertHotelProfile(input: HotelProfileInput) {
       checkOutTime: input.checkOutTime || "12:00 PM",
     },
     create: {
+      brandId,
       name: normalizedName,
       address: input.address,
       city: input.city,
@@ -77,20 +80,25 @@ export async function upsertHotelProfile(input: HotelProfileInput) {
 }
 
 export async function findHotelProfileByName(name: string) {
+  const brandId = await getActiveDbBrand();
   return prisma.hotelProfile.findUnique({
-    where: { name: name.trim() },
+    where: { brandId_name: { brandId, name: name.trim() } },
   });
 }
 
 export async function listHotelProfiles(search?: string) {
-  const where: Prisma.HotelProfileWhereInput = search
-    ? {
-        OR: [
-          { name: { contains: search, mode: "insensitive" } },
-          { city: { contains: search, mode: "insensitive" } },
-        ],
-      }
-    : {};
+  const brandId = await getActiveDbBrand();
+  const where: Prisma.HotelProfileWhereInput = {
+    brandId,
+    ...(search
+      ? {
+          OR: [
+            { name: { contains: search, mode: "insensitive" } },
+            { city: { contains: search, mode: "insensitive" } },
+          ],
+        }
+      : {}),
+  };
 
   return prisma.hotelProfile.findMany({
     where,
@@ -100,11 +108,13 @@ export async function listHotelProfiles(search?: string) {
 }
 
 export async function getHotelProfile(id: string) {
-  return prisma.hotelProfile.findUnique({
-    where: { id },
+  const brandId = await getActiveDbBrand();
+  return prisma.hotelProfile.findFirst({
+    where: { id, brandId },
     include: {
       hotelBookings: {
-        take: 10,
+        where: { booking: { brandId } },
+        take: 20,
         orderBy: { booking: { createdAt: "desc" } },
         include: {
           booking: {

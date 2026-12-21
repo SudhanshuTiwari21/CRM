@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import Link from "next/link";
-import { prisma } from "@/lib/db";
+import { getHotelProfile } from "@/lib/services/hotel.service";
 import { Header } from "@/components/layout/header";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -11,26 +11,7 @@ import { hotelEmailsForForm } from "@/lib/validators/hotel";
 
 export default async function HotelDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const hotel = await prisma.hotelProfile.findUnique({
-    where: { id },
-    include: {
-      hotelBookings: {
-        orderBy: { booking: { createdAt: "desc" } },
-        take: 20,
-        include: {
-          booking: {
-            select: {
-              id: true,
-              publicRef: true,
-              status: true,
-              createdAt: true,
-              customer: { select: { name: true } },
-            },
-          },
-        },
-      },
-    },
-  });
+  const hotel = await getHotelProfile(id);
 
   if (!hotel) notFound();
 

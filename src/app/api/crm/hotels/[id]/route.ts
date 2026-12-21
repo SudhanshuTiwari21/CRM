@@ -3,6 +3,7 @@ import { prisma } from "@/lib/db";
 import { getHotelProfile } from "@/lib/services/hotel.service";
 import { hotelProfileUpdateSchema, normalizeHotelEmails } from "@/lib/validators/hotel";
 import { handleApiError, jsonOk, jsonError } from "@/lib/api-utils";
+import { getActiveDbBrand } from "@/lib/brand-context";
 
 export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
@@ -22,7 +23,8 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     await requirePermission("hotels", "edit");
 
     const { id } = await params;
-    const existing = await prisma.hotelProfile.findUnique({ where: { id } });
+    const brandId = await getActiveDbBrand();
+    const existing = await prisma.hotelProfile.findFirst({ where: { id, brandId } });
     if (!existing) return jsonError("Hotel not found", 404);
 
     const body = await request.json();
@@ -30,7 +32,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
 
     if (input.name && input.name.trim() !== existing.name) {
       const clash = await prisma.hotelProfile.findUnique({
-        where: { name: input.name.trim() },
+        where: { brandId_name: { brandId, name: input.name.trim() } },
       });
       if (clash) return jsonError("Another hotel already uses this name", 400);
     }

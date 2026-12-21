@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/db";
 import { COMMON_AIRLINES } from "@/lib/constants/flight";
 import { getAirlineLogoUrl, resolveAirlineIata } from "@/lib/airline-logo";
+import { getActiveDbBrand } from "@/lib/brand-context";
 
 export interface AirlineProfileInput {
   name: string;
@@ -36,8 +37,9 @@ export function canonicalizeAirlineName(raw: string): string {
 async function findCaseInsensitiveProfiles(name: string) {
   const key = name.trim();
   if (!key) return [];
+  const brandId = await getActiveDbBrand();
   return prisma.airlineProfile.findMany({
-    where: { name: { equals: key, mode: "insensitive" } },
+    where: { brandId, name: { equals: key, mode: "insensitive" } },
     orderBy: { updatedAt: "desc" },
   });
 }
@@ -80,8 +82,10 @@ export async function upsertAirlineProfile(input: AirlineProfileInput) {
   if (merged) return merged;
 
   try {
+    const brandId = await getActiveDbBrand();
     return await prisma.airlineProfile.create({
       data: {
+        brandId,
         name: canonicalName,
         iataCode,
         logoUrl,
@@ -111,10 +115,12 @@ export async function findAirlineProfileByName(name: string) {
 
 export async function listAirlineProfiles(search?: string, options?: { limit?: number }) {
   const limit = options?.limit ?? 20;
+  const brandId = await getActiveDbBrand();
   const rows = await prisma.airlineProfile.findMany({
-    where: search
-      ? { name: { contains: search, mode: "insensitive" } }
-      : undefined,
+    where: {
+      brandId,
+      ...(search ? { name: { contains: search, mode: "insensitive" } } : {}),
+    },
     orderBy: { name: "asc" },
     take: Math.max(limit * 2, 50),
   });
@@ -151,20 +157,25 @@ export async function listAirlineProfiles(search?: string, options?: { limit?: n
 }
 
 export async function listAirlineCatalog(search?: string) {
+  const brandId = await getActiveDbBrand();
   const airlines = await prisma.airlineProfile.findMany({
-    where: search
-      ? {
-          OR: [
-            { name: { contains: search, mode: "insensitive" } },
-            { iataCode: { contains: search, mode: "insensitive" } },
-          ],
-        }
-      : undefined,
+    where: {
+      brandId,
+      ...(search
+        ? {
+            OR: [
+              { name: { contains: search, mode: "insensitive" } },
+              { iataCode: { contains: search, mode: "insensitive" } },
+            ],
+          }
+        : {}),
+    },
     orderBy: { name: "asc" },
   });
 
   const bookingGroups = await prisma.flightBooking.groupBy({
     by: ["airline"],
+    where: { booking: { brandId } },
     _count: { _all: true },
   });
   const countByAirline = new Map<string, number>();
@@ -180,11 +191,12 @@ export async function listAirlineCatalog(search?: string) {
 }
 
 export async function getAirlineProfile(id: string) {
-  const airline = await prisma.airlineProfile.findUnique({ where: { id } });
+  const brandId = await getActiveDbBrand();
+  const airline = await prisma.airlineProfile.findFirst({ where: { id, brandId } });
   if (!airline) return null;
 
   const recentBookings = await prisma.flightBooking.findMany({
-    where: { airline: { equals: airline.name, mode: "insensitive" } },
+    where: { booking: { brandId }, airline: { equals: airline.name, mode: "insensitive" } },
     orderBy: { booking: { createdAt: "desc" } },
     take: 20,
     include: {
@@ -207,7 +219,8 @@ export async function updateAirlineProfile(
   id: string,
   input: { name?: string; iataCode?: string | null; logoUrl?: string | null }
 ) {
-  const existing = await prisma.airlineProfile.findUnique({ where: { id } });
+  const brandId = await getActiveDbBrand();
+  const existing = await prisma.airlineProfile.findFirst({ where: { id, brandId } });
   if (!existing) throw new Error("Airline not found");
 
   const nextName = input.name !== undefined ? canonicalizeAirlineName(input.name) : existing.name;
@@ -216,6 +229,7 @@ export async function updateAirlineProfile(
   if (nextName.toLowerCase() !== existing.name.toLowerCase()) {
     const clash = await prisma.airlineProfile.findFirst({
       where: {
+        brandId,
         id: { not: id },
         name: { equals: nextName, mode: "insensitive" },
       },
@@ -245,7 +259,7 @@ export async function updateAirlineProfile(
   // Keep flight bookings aligned when the display name changes
   if (nextName !== existing.name) {
     await prisma.flightBooking.updateMany({
-      where: { airline: { equals: existing.name, mode: "insensitive" } },
+      where: { booking: { brandId }, airline: { equals: existing.name, mode: "insensitive" } },
       data: {
         airline: nextName,
         airlineLogoUrl: logoUrl,
@@ -253,7 +267,7 @@ export async function updateAirlineProfile(
     });
   } else if (logoUrl !== existing.logoUrl) {
     await prisma.flightBooking.updateMany({
-      where: { airline: { equals: nextName, mode: "insensitive" } },
+      where: { booking: { brandId }, airline: { equals: nextName, mode: "insensitive" } },
       data: { airlineLogoUrl: logoUrl },
     });
   }

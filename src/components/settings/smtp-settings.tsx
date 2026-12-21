@@ -18,6 +18,7 @@ interface SmtpStatus {
   user: string;
   from: string;
   secure: boolean;
+  passwordSaved?: boolean;
 }
 
 interface SmtpSettingsProps {
@@ -25,10 +26,11 @@ interface SmtpSettingsProps {
   smtpPort?: number | null;
   smtpUser?: string | null;
   smtpFrom?: string | null;
-  onSave: (data: { smtpHost: string; smtpPort: number; smtpUser: string; smtpFrom: string }) => Promise<boolean | void>;
+  smtpPassSet?: boolean;
+  onSave: (data: { smtpHost: string; smtpPort: number; smtpUser: string; smtpFrom: string; smtpPass: string }) => Promise<boolean | void>;
 }
 
-export function SmtpSettings({ smtpHost, smtpPort, smtpUser, smtpFrom, onSave }: SmtpSettingsProps) {
+export function SmtpSettings({ smtpHost, smtpPort, smtpUser, smtpFrom, smtpPassSet, onSave }: SmtpSettingsProps) {
   const { data: session } = useSession();
   const { can } = usePermissions();
   const [status, setStatus] = useState<SmtpStatus | null>(null);
@@ -39,6 +41,7 @@ export function SmtpSettings({ smtpHost, smtpPort, smtpUser, smtpFrom, onSave }:
     smtpPort: smtpPort || 587,
     smtpUser: smtpUser || "",
     smtpFrom: smtpFrom || "",
+    smtpPass: "",
   });
 
   useEffect(() => {
@@ -53,6 +56,7 @@ export function SmtpSettings({ smtpHost, smtpPort, smtpUser, smtpFrom, onSave }:
       smtpPort: smtpPort || 587,
       smtpUser: smtpUser || "",
       smtpFrom: smtpFrom || "",
+      smtpPass: "",
     });
   }, [smtpHost, smtpPort, smtpUser, smtpFrom]);
 
@@ -117,6 +121,7 @@ export function SmtpSettings({ smtpHost, smtpPort, smtpUser, smtpFrom, onSave }:
               <p><span className="text-muted-foreground">Host:</span> {status.host}:{status.port}</p>
               <p><span className="text-muted-foreground">User:</span> {status.user || "-"}</p>
               <p><span className="text-muted-foreground">From:</span> {status.from || "-"}</p>
+              <p><span className="text-muted-foreground">App password:</span> {status.passwordSaved || smtpPassSet ? "Saved for this brand" : "Using the server fallback until saved"}</p>
             </div>
           )}
         </CardContent>
@@ -126,8 +131,8 @@ export function SmtpSettings({ smtpHost, smtpPort, smtpUser, smtpFrom, onSave }:
         <CardHeader>
           <CardTitle className="text-base">SMTP Settings</CardTitle>
           <CardDescription>
-            For Gmail: enable 2FA, create an App Password at myaccount.google.com/apppasswords, set it as SMTP_PASS in .env.
-            The From address must match your Gmail account or a verified alias.
+            Each brand sends from its own Gmail account. Enable 2-Step Verification, create an App Password at myaccount.google.com/apppasswords, and save it here.
+            The From address must match that Gmail account or a verified alias. Leave the password blank to keep the saved one.
           </CardDescription>
         </CardHeader>
         <CardContent className="grid gap-4 sm:grid-cols-2">
@@ -150,6 +155,16 @@ export function SmtpSettings({ smtpHost, smtpPort, smtpUser, smtpFrom, onSave }:
               value={form.smtpUser}
               onChange={(e) => setForm({ ...form, smtpUser: e.target.value })}
               placeholder="your@gmail.com"
+            />
+          </div>
+          <div className="space-y-2">
+            <Label>Gmail App Password</Label>
+            <Input
+              type="password"
+              value={form.smtpPass}
+              onChange={(e) => setForm({ ...form, smtpPass: e.target.value })}
+              placeholder={smtpPassSet ? "Saved — enter a new password to replace it" : "16-character app password"}
+              autoComplete="new-password"
             />
           </div>
           <div className="space-y-2">

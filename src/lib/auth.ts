@@ -117,7 +117,8 @@ export async function requireAuth() {
 
 export async function requireAdmin() {
   const session = await requireAuth();
-  if (session.user.role !== "ADMIN") {
+  const access = await loadUserAccess(session.user.id);
+  if (!access?.fullAccess) {
     throw new Error("Forbidden");
   }
   return session;

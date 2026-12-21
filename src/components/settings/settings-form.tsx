@@ -47,6 +47,7 @@ interface SettingsData {
     smtpPort?: number | null;
     smtpUser?: string | null;
     smtpFrom?: string | null;
+    smtpPassSet?: boolean;
     whatsappEnabled?: boolean;
     whatsappPhoneNumberId?: string | null;
     whatsappApiVersion?: string | null;
@@ -64,7 +65,7 @@ export function SettingsForm() {
   const [loading, setLoading] = useState(false);
   const [agency, setAgency] = useState<SettingsData["agency"] | null>(null);
   const [savedAgency, setSavedAgency] = useState<SettingsData["agency"] | null>(null);
-  const [pendingEmailSave, setPendingEmailSave] = useState<null | { kind: "agency" } | { kind: "smtp"; smtp: { smtpHost: string; smtpPort: number; smtpUser: string; smtpFrom: string } }>(null);
+  const [pendingEmailSave, setPendingEmailSave] = useState<null | { kind: "agency" } | { kind: "smtp"; smtp: { smtpHost: string; smtpPort: number; smtpUser: string; smtpFrom: string; smtpPass: string } }>(null);
   const [templates, setTemplates] = useState<SettingsData["templates"]>([]);
   const [newUser, setNewUser] = useState({ name: "", email: "", password: "", role: "AGENT" });
   const [msmes, setMsmes] = useState<{ id: string; label: string; number: string }[]>([]);
@@ -373,9 +374,10 @@ export function SettingsForm() {
           smtpPort={agency.smtpPort}
           smtpUser={agency.smtpUser}
           smtpFrom={agency.smtpFrom}
+          smtpPassSet={agency.smtpPassSet}
           onSave={async (smtp) => {
             const nextAgency = { ...agency, ...smtp };
-            if (emailChanged(nextAgency)) {
+            if (emailChanged(nextAgency) || smtp.smtpPass.trim()) {
               setPendingEmailSave({ kind: "smtp", smtp });
               return false;
             }
@@ -405,7 +407,7 @@ export function SettingsForm() {
               onCancel={() => setPendingEmailSave(null)}
               onVerified={async (ticket) => {
                 const smtp = pendingEmailSave.smtp;
-                const nextAgency = { ...agency, ...smtp };
+                const nextAgency = { ...agency, ...smtp, smtpPassSet: agency.smtpPassSet || Boolean(smtp.smtpPass.trim()) };
                 setLoading(true);
                 try {
                   const res = await fetch("/api/crm/settings", {
@@ -415,8 +417,9 @@ export function SettingsForm() {
                   });
                   const result = await res.json().catch(() => ({}));
                   if (!res.ok) throw new Error(result.error || "Failed");
-                  setAgency(nextAgency);
-                  setSavedAgency(nextAgency);
+                  const saved = { ...nextAgency, smtpPass: "" };
+                  setAgency(saved);
+                  setSavedAgency(saved);
                   setPendingEmailSave(null);
                   toast.success("SMTP settings saved");
                 } catch (error) {

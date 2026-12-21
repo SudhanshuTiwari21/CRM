@@ -307,8 +307,10 @@ export function settingsEmailChanged(
   current: { email?: string | null; smtpUser?: string | null; smtpFrom?: string | null } | null,
   next: Record<string, unknown>
 ) {
-  return EMAIL_SETTINGS_FIELDS.some((field) => {
+  const emailChanged = EMAIL_SETTINGS_FIELDS.some((field) => {
     if (!(field in next)) return false;
     return String(next[field] ?? "").trim() !== String(current?.[field] ?? "").trim();
   });
+  const passwordChanged = typeof next.smtpPass === "string" && next.smtpPass.trim().length > 0;
+  return emailChanged || passwordChanged;
 }

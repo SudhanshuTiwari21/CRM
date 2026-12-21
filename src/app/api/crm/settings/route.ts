@@ -5,6 +5,7 @@ import { handleApiError, jsonOk, jsonError } from "@/lib/api-utils";
 import { fromDbBrand, getActiveDbBrand, getAgencySettings } from "@/lib/brand-context";
 import { agencyLogoDisplaySrc } from "@/lib/agency-logo";
 import { consumeTicket, settingsEmailChanged } from "@/lib/passkey-2fa";
+import { encryptSecret } from "@/lib/secret-box";
 
 export async function GET() {
   try {
@@ -34,6 +35,8 @@ export async function GET() {
       ? {
           ...agency,
           flightByteApiKey: undefined,
+          smtpPass: undefined,
+          smtpPassSet: Boolean(agency.smtpPass),
           logoUrl: agencyLogoDisplaySrc(agency.logoUrl, fromDbBrand(brandId), agency.updatedAt),
         }
       : agency;
@@ -61,7 +64,7 @@ export async function PATCH(request: Request) {
       if (settingsEmailChanged(current, agency as Record<string, unknown>)) {
         const ticket = typeof twoFactorTicket === "string" ? twoFactorTicket : "";
         if (!(await consumeTicket(session.user.id, ticket, "stepup"))) {
-          return jsonError("Confirm with a passkey or email code before changing an email address", 403);
+          return jsonError("Confirm with a passkey or email code before changing an email address or mail password", 403);
         }
       }
       const {
@@ -70,12 +73,18 @@ export async function PATCH(request: Request) {
         logoUrl: _logo,
         updatedAt: _updated,
         flightByteApiKey: _flightByteApiKey,
+        smtpPass,
+        smtpPassSet: _smtpPassSet,
         ...safeAgency
       } = agency as Record<string, unknown>;
+      const passwordUpdate =
+        typeof smtpPass === "string" && smtpPass.trim()
+          ? { smtpPass: encryptSecret(smtpPass.replace(/\s/g, "")) }
+          : {};
       await prisma.agencySettings.upsert({
         where: { brandId },
-        update: safeAgency,
-        create: { brandId, companyName: "Book to Roam", ...safeAgency },
+        update: { ...safeAgency, ...passwordUpdate },
+        create: { brandId, companyName: "Book to Roam", ...safeAgency, ...passwordUpdate },
       });
     }
 

@@ -92,10 +92,11 @@ export function BrandingProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     document.documentElement.dataset.brand = brandId;
+    document.title = `${brand.companyName} CRM`;
     return () => {
       delete document.documentElement.dataset.brand;
     };
-  }, [brandId]);
+  }, [brand.companyName, brandId]);
 
   const value = useMemo<BrandingContextValue>(
     () => ({

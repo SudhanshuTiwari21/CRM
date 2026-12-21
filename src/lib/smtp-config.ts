@@ -1,6 +1,6 @@
-import { prisma } from "@/lib/db";
 import { getAgencySettings } from "@/lib/brand-context";
 import type { BrandId } from "@/lib/branding";
+import { decryptSecret } from "@/lib/secret-box";
 
 export interface SmtpConfig {
   host: string;
@@ -10,10 +10,20 @@ export interface SmtpConfig {
   pass: string;
   from: string;
   configured: boolean;
+  passwordSaved: boolean;
 }
 
 function normalizeAppPassword(pass: string) {
   return pass.replace(/\s/g, "");
+}
+
+function brandPassword(encrypted: string | null | undefined) {
+  if (!encrypted) return "";
+  try {
+    return normalizeAppPassword(decryptSecret(encrypted));
+  } catch {
+    return "";
+  }
 }
 
 export async function getSmtpConfig(brandId?: BrandId): Promise<SmtpConfig> {
@@ -22,7 +32,11 @@ export async function getSmtpConfig(brandId?: BrandId): Promise<SmtpConfig> {
   const host = agency?.smtpHost || process.env.SMTP_HOST || "smtp.gmail.com";
   const port = agency?.smtpPort || parseInt(process.env.SMTP_PORT || "587", 10);
   const user = agency?.smtpUser || process.env.SMTP_USER || "";
-  const pass = normalizeAppPassword(process.env.SMTP_PASS || "");
+  const savedPass = brandPassword(agency?.smtpPass);
+  const envUser = process.env.SMTP_USER || "";
+  const envPass = normalizeAppPassword(process.env.SMTP_PASS || "");
+  // Keep the current mailbox working until this brand saves its own app password.
+  const pass = savedPass || (!agency?.smtpUser || agency.smtpUser === envUser ? envPass : "");
   const secure = port === 465;
 
   // Gmail requires the From address to match the authenticated account (or a verified alias).
@@ -41,6 +55,7 @@ export async function getSmtpConfig(brandId?: BrandId): Promise<SmtpConfig> {
     pass,
     from,
     configured: Boolean(user && pass),
+    passwordSaved: Boolean(savedPass),
   };
 }
 
@@ -52,5 +67,6 @@ export function getSmtpStatus(config: SmtpConfig) {
     user: config.user,
     from: config.from,
     secure: config.secure,
+    passwordSaved: config.passwordSaved,
   };
 }

@@ -22,7 +22,10 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     const { id } = await params;
     const data = updateUserSchema.parse(await request.json());
 
-    const existing = await prisma.user.findFirst({ where: { id, brandId } });
+    const existing = await prisma.user.findFirst({
+      where: { id, brandId },
+      include: { crmRole: { select: { systemKey: true } } },
+    });
     if (!existing) return jsonError("User not found", 404);
 
     const nextEmail = data.email?.trim().toLowerCase();
@@ -54,9 +57,21 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
       return jsonError("You cannot deactivate your own login", 400);
     }
 
-    if (existing.role === "ADMIN" && (nextRole !== "ADMIN" || data.active === false)) {
+    const wasAdministrator = existing.crmRole
+      ? existing.crmRole.systemKey === "ADMIN"
+      : existing.role === "ADMIN";
+    const staysAdministrator = data.roleId ? nextRole === "ADMIN" : wasAdministrator;
+    if (wasAdministrator && (!staysAdministrator || data.active === false)) {
       const adminCount = await prisma.user.count({
-        where: { brandId, role: "ADMIN", active: true, id: { not: existing.id } },
+        where: {
+          brandId,
+          active: true,
+          id: { not: existing.id },
+          OR: [
+            { crmRole: { systemKey: "ADMIN" } },
+            { roleId: null, role: "ADMIN" },
+          ],
+        },
       });
       if (adminCount === 0) return jsonError("Keep at least one active administrator", 400);
     }

@@ -80,7 +80,10 @@ export default auth((req) => {
   if (parsed.slug) {
     const brandId = brandIdFromSlug(parsed.slug);
     if (parsed.path === "/login" || parsed.path.startsWith("/login/")) {
-      return withBrandCookie(NextResponse.next(), parsed.slug);
+      const requestHeaders = new Headers(req.headers);
+      requestHeaders.set("x-crm-brand", brandId);
+      requestHeaders.set("x-crm-slug", parsed.slug);
+      return withBrandCookie(NextResponse.next({ request: { headers: requestHeaders } }), parsed.slug);
     }
 
     const url = req.nextUrl.clone();

@@ -98,13 +98,14 @@ export async function loadUserAccess(userId: string): Promise<UserAccess | null>
       where: { brandId: user.brandId, systemKey: user.role === "ADMIN" ? "ADMIN" : "AGENT" },
     }));
 
-  const fullAccess = user.role === "ADMIN" || role?.systemKey === "ADMIN";
+  // A saved CRM role decides access. The legacy ADMIN flag applies only when no role is assigned.
+  const fullAccess = role ? role.systemKey === "ADMIN" : user.role === "ADMIN";
   return {
     userId: user.id,
     brandId: user.brandId,
     role: user.role,
     roleId: role?.id ?? user.roleId,
-    roleName: role?.name || (user.role === "ADMIN" ? "Administrator" : "Agent"),
+    roleName: role?.name || (fullAccess ? "Administrator" : "Agent"),
     fullAccess,
     permissions: fullAccess ? allPermissions() : normalizePermissions(role?.permissions),
   };

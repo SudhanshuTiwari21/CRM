@@ -1,6 +1,6 @@
 import { Header } from "@/components/layout/header";
-import { prisma } from "@/lib/db";
 import Link from "next/link";
+import { listHotelProfiles } from "@/lib/services/hotel.service";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { AddHotelProfileDialog } from "@/components/hotels/add-hotel-profile-dialog";
@@ -13,18 +13,7 @@ export default async function HotelsPage({
   searchParams: Promise<{ search?: string }>;
 }) {
   const { search } = await searchParams;
-  const hotels = await prisma.hotelProfile.findMany({
-    where: search
-      ? {
-          OR: [
-            { name: { contains: search, mode: "insensitive" } },
-            { city: { contains: search, mode: "insensitive" } },
-          ],
-        }
-      : undefined,
-    orderBy: { name: "asc" },
-    include: { _count: { select: { hotelBookings: true } } },
-  });
+  const hotels = await listHotelProfiles(search);
 
   return (
     <div>

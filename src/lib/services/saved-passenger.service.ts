@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/db";
 import type { Prisma } from "@prisma/client";
+import { getActiveDbBrand } from "@/lib/brand-context";
 import type { UpsertSavedPassengerInput } from "@/lib/validators/saved-passenger";
 
 function toResponse(row: {
@@ -34,17 +35,21 @@ function toResponse(row: {
 }
 
 export async function listSavedPassengers(search?: string) {
-  const where: Prisma.SavedPassengerWhereInput = search
-    ? {
-        OR: [
-          { firstName: { contains: search, mode: "insensitive" } },
-          { lastName: { contains: search, mode: "insensitive" } },
-          { seat: { contains: search, mode: "insensitive" } },
-          { frequentFlyerNumber: { contains: search, mode: "insensitive" } },
-          { passportNumber: { contains: search, mode: "insensitive" } },
-        ],
-      }
-    : {};
+  const brandId = await getActiveDbBrand();
+  const where: Prisma.SavedPassengerWhereInput = {
+    brandId,
+    ...(search
+      ? {
+          OR: [
+            { firstName: { contains: search, mode: "insensitive" } },
+            { lastName: { contains: search, mode: "insensitive" } },
+            { seat: { contains: search, mode: "insensitive" } },
+            { frequentFlyerNumber: { contains: search, mode: "insensitive" } },
+            { passportNumber: { contains: search, mode: "insensitive" } },
+          ],
+        }
+      : {}),
+  };
 
   const rows = await prisma.savedPassenger.findMany({
     where,
@@ -56,11 +61,13 @@ export async function listSavedPassengers(search?: string) {
 }
 
 export async function upsertSavedPassenger(input: UpsertSavedPassengerInput, createdById?: string) {
+  const brandId = await getActiveDbBrand();
   const firstName = input.firstName.trim();
   const lastName = input.lastName?.trim() || null;
 
   const existing = await prisma.savedPassenger.findFirst({
     where: {
+      brandId,
       firstName: { equals: firstName, mode: "insensitive" },
       lastName: lastName
         ? { equals: lastName, mode: "insensitive" }
@@ -101,6 +108,7 @@ export async function upsertSavedPassenger(input: UpsertSavedPassengerInput, cre
   const created = await prisma.savedPassenger.create({
     data: {
       ...data,
+      brandId,
       createdById,
     },
   });
@@ -109,5 +117,8 @@ export async function upsertSavedPassenger(input: UpsertSavedPassengerInput, cre
 }
 
 export async function deleteSavedPassenger(id: string) {
-  await prisma.savedPassenger.delete({ where: { id } });
+  const brandId = await getActiveDbBrand();
+  const existing = await prisma.savedPassenger.findFirst({ where: { id, brandId }, select: { id: true } });
+  if (!existing) throw new Error("Passenger not found");
+  await prisma.savedPassenger.delete({ where: { id: existing.id } });
 }
