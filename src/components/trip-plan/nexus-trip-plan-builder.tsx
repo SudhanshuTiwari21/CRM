@@ -315,7 +315,13 @@ export function NexusTripPlanBuilder({
     }
 
     try {
+      type DmcNotifyToast = {
+        emailed?: unknown;
+        skippedReason?: unknown;
+        errors?: unknown;
+      };
       let id = planId;
+      let notify: DmcNotifyToast | null = null;
       if (!id) {
         const res = await fetch(`/api/crm/leads/${leadId}/trip-plans`, {
           method: "POST",
@@ -337,6 +343,7 @@ export function NexusTripPlanBuilder({
         const { ok, data, error } = await parseApiResponse(res);
         if (!ok) throw new Error(error || "Save failed");
         setStatus(data.status as TripPlanStatus);
+        notify = (data.dmcNotify as DmcNotifyToast | undefined) || null;
       }
 
       if (send && id) {
@@ -346,11 +353,24 @@ export function NexusTripPlanBuilder({
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ status: "SENT" }),
           });
-          const { ok, error } = await parseApiResponse(res);
+          const { ok, data, error } = await parseApiResponse(res);
           if (!ok) throw new Error(error || "Send failed");
           setStatus("SENT");
+          notify = (data.dmcNotify as DmcNotifyToast | undefined) || null;
         }
-        toast.success("Proposal saved and marked as sent");
+        const emailed = Array.isArray(notify?.emailed) ? notify.emailed.length : 0;
+        const errors = Array.isArray(notify?.errors) ? notify.errors.length : 0;
+        if (emailed > 0) {
+          toast.success(
+            `Proposal sent. Private bid links emailed to ${emailed} DMC contact${emailed === 1 ? "" : "s"}.`
+          );
+        } else if (typeof notify?.skippedReason === "string" && notify.skippedReason) {
+          toast.success(`Proposal sent. ${notify.skippedReason}.`);
+        } else if (errors > 0) {
+          toast.error("Proposal sent, but some DMC emails could not be delivered.");
+        } else {
+          toast.success("Proposal saved and marked as sent");
+        }
       } else {
         toast.success("Trip plan saved");
       }

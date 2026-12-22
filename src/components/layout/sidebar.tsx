@@ -27,6 +27,7 @@ import {
   Compass,
   PlaneTakeoff,
   Globe2,
+  Gavel,
   type LucideIcon,
 } from "lucide-react";
 import { signOut, useSession } from "next-auth/react";
@@ -81,6 +82,7 @@ const navSections: NavSection[] = [
       { href: "/leads", label: "Leads", icon: Target },
       { href: "/activities", label: "Activities", icon: Compass },
       { href: "/dmcs", label: "DMCs", icon: Globe2 },
+      { href: "/marketplace-admin", label: "DMC bids", icon: Gavel },
     ],
   },
   {
