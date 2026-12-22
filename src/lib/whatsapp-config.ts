@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/db";
 import { getAgencySettings } from "@/lib/brand-context";
+import type { BrandId } from "@/lib/branding";
 
 export interface WhatsAppConfig {
   enabled: boolean;
@@ -9,8 +10,8 @@ export interface WhatsAppConfig {
   configured: boolean;
 }
 
-export async function getWhatsAppConfig(): Promise<WhatsAppConfig> {
-  const agency = await getAgencySettings();
+export async function getWhatsAppConfig(brandId?: BrandId): Promise<WhatsAppConfig> {
+  const agency = await getAgencySettings(brandId);
 
   const phoneNumberId = agency?.whatsappPhoneNumberId || process.env.WHATSAPP_PHONE_NUMBER_ID || "";
   const accessToken = process.env.WHATSAPP_ACCESS_TOKEN || "";

@@ -10,6 +10,7 @@ export const CRM_APP_PREFIXES = [
   "/hotels",
   "/airlines",
   "/customers",
+  "/support",
   "/leads",
   "/activities",
   "/dmcs",

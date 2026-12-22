@@ -22,7 +22,7 @@ interface BillRow {
   buyerGstin: string | null;
   invoiceTaxType: "ITC" | "NON_ITC";
   msmeNumber: string | null;
-  productType?: "FLIGHT" | "HOTEL" | "VISA";
+  productType?: "FLIGHT" | "HOTEL" | "VISA" | "ACTIVITY";
   segment: string;
   baseFare: number;
   serviceCharge: number;
@@ -109,7 +109,13 @@ function BillsTable({ rows }: { rows: BillRow[] }) {
                 </Link>
                 {r.productType && (
                   <p className="text-xs text-muted-foreground">
-                    {r.productType === "HOTEL" ? "Hotel" : r.productType === "VISA" ? "Visa" : "Flight"}
+                    {r.productType === "HOTEL"
+                      ? "Hotel"
+                      : r.productType === "VISA"
+                        ? "Visa"
+                        : r.productType === "ACTIVITY"
+                          ? "Activities"
+                          : "Flight"}
                   </p>
                 )}
                 {r.pnr && <p className="text-xs text-muted-foreground">PNR {r.pnr}</p>}

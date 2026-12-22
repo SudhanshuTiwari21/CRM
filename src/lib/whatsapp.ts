@@ -3,6 +3,7 @@ import { getAgencySettings } from "@/lib/brand-context";
 import type { EmailStatus } from "@prisma/client";
 import { getWhatsAppConfig, type WhatsAppConfig } from "@/lib/whatsapp-config";
 import { formatTemplateLogBody } from "@/lib/whatsapp-messages";
+import type { BrandId } from "@/lib/branding";
 
 export const WHATSAPP_BOOKING_TEMPLATE =
   process.env.WHATSAPP_TEMPLATE_NAME?.trim() || "booking_confirmation";
@@ -151,7 +152,10 @@ type ApprovedTemplate = {
   hasDocumentHeader: boolean;
 };
 
-async function resolveApprovedTemplate(config: WhatsAppConfig): Promise<ApprovedTemplate | null> {
+async function resolveApprovedTemplate(
+  config: WhatsAppConfig,
+  preferredName: string
+): Promise<ApprovedTemplate | null> {
   const phoneRes = await fetch(
     `https://graph.facebook.com/${config.apiVersion}/${config.phoneNumberId}?fields=health_status`,
     { headers: { Authorization: `Bearer ${config.accessToken}` } }
@@ -176,7 +180,6 @@ async function resolveApprovedTemplate(config: WhatsAppConfig): Promise<Approved
     }[];
   };
 
-  const preferredName = process.env.WHATSAPP_TEMPLATE_NAME?.trim() || "booking_confirmation";
   const approved = (templateJson.data || []).filter(
     (template) =>
       template.status === "APPROVED" &&
@@ -240,9 +243,10 @@ export async function sendWhatsAppTemplate(params: {
   bookingId?: string;
   template?: string;
   templateName?: string;
+  brandId?: BrandId;
   document?: { buffer: Buffer; filename: string };
 }) {
-  const config = await getWhatsAppConfig();
+  const config = await getWhatsAppConfig(params.brandId);
   const to = normalizeWhatsAppPhone(params.to);
   const templateName = params.templateName || WHATSAPP_BOOKING_TEMPLATE;
   const filename = params.document ? pdfFilename(params.document.filename) : undefined;
@@ -267,7 +271,7 @@ export async function sendWhatsAppTemplate(params: {
   }
 
   try {
-    const resolved = await resolveApprovedTemplate(config);
+    const resolved = await resolveApprovedTemplate(config, templateName);
     const templateToSend = resolved?.name || templateName;
     const bodyParams =
       resolved && resolved.bodyParamCount > 0

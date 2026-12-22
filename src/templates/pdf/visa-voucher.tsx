@@ -5,6 +5,7 @@ import type { VisaApplicant } from "@/types/booking";
 import { format } from "date-fns";
 import { PdfLogo } from "@/templates/pdf/pdf-logo";
 import { brandUsesSquareLogo } from "@/lib/branding";
+import { visaCaseStatusLabel } from "@/lib/visa-tracking";
 
 const styles = StyleSheet.create({
   page: { padding: 40, fontSize: 9, fontFamily: "Helvetica" },
@@ -62,6 +63,9 @@ export function VisaVoucherPDF({ agency, booking, visa, applicants, logoSrc }: P
           <Text>Travel: {fmt(visa.travelFrom)} to {fmt(visa.travelTo)}</Text>
           {visa.stayDuration ? <Text>Stay: {visa.stayDuration}</Text> : null}
           {visa.appointmentDate ? <Text>Appointment: {fmt(visa.appointmentDate)}</Text> : null}
+          {visa.trackingEnabled ? <Text>Case status: {visaCaseStatusLabel(visa.caseStatus)}</Text> : null}
+          {visa.trackingEnabled && visa.trackingNumber ? <Text>Tracking No: {visa.trackingNumber}</Text> : null}
+          {visa.trackingEnabled && visa.trackingUrl ? <Text>Tracking link: {visa.trackingUrl}</Text> : null}
         </View>
 
         <View style={styles.section}>

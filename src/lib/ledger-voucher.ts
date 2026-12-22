@@ -1,4 +1,4 @@
-import type { FlightBooking, HotelBooking, BusBooking, VisaBooking } from "@prisma/client";
+import type { ActivityBooking, FlightBooking, HotelBooking, BusBooking, VisaBooking } from "@prisma/client";
 import type { FlightSegment } from "@/types/booking";
 import { buildSectorSummary } from "@/lib/flight-layover";
 import { passengerDisplayName } from "@/lib/flight-fare-breakup";
@@ -33,7 +33,8 @@ export function buildSaleBookingTypeLines(
   flight: FlightBooking | null | undefined,
   hotel: HotelBooking | null | undefined,
   bus: BusBooking | null | undefined,
-  visa?: VisaBooking | null
+  visa?: VisaBooking | null,
+  activity?: ActivityBooking | null
 ): string[] {
   const lines: string[] = [productType];
 
@@ -54,6 +55,9 @@ export function buildSaleBookingTypeLines(
   } else if (productType === "VISA" && visa) {
     lines.push(visa.destinationCountry.toUpperCase());
     lines.push(`${visa.visaType} VISA`);
+  } else if (productType === "ACTIVITY" && activity) {
+    lines.push(activity.activityName.toUpperCase());
+    lines.push([activity.guestTitle, activity.guestName].filter(Boolean).join(" ").toUpperCase());
   }
 
   return lines;

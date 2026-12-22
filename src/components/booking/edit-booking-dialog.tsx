@@ -6,7 +6,10 @@ import { useForm, useFieldArray, type Resolver } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Building2, CreditCard, FileText, Pencil, Plane, Ticket } from "lucide-react";
 import { toast } from "sonner";
-import type { FlightBooking, HotelBooking, VisaBooking } from "@prisma/client";
+import type { ActivityBooking, FlightBooking, HotelBooking, VisaBooking } from "@prisma/client";
+import type { ActivityTicket } from "@/types/booking";
+import { ACTIVITY_DEFAULT_TERMS, ACTIVITY_TICKET_TYPES, ACTIVITY_TRANSFER_OPTIONS } from "@/lib/constants";
+import { VISA_CASE_STATUS_OPTIONS } from "@/lib/visa-tracking";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -147,6 +150,7 @@ interface EditBookingDialogProps {
   flight?: FlightBooking | null;
   hotel?: HotelBooking | null;
   visa?: VisaBooking | null;
+  activity?: ActivityBooking | null;
 }
 
 function initialLedgerSelection(billingType: string, customerId: string): EditLedgerSelection {
@@ -202,6 +206,7 @@ function SimpleEditForm({
   totalAmount,
   flight,
   visa,
+  activity,
   onClose,
 }: EditBookingDialogProps & { onClose: () => void }) {
   const router = useRouter();
@@ -231,6 +236,27 @@ function SimpleEditForm({
     applicationRef: visa?.applicationRef || "",
     visaNumber: visa?.visaNumber || "",
     remarks: visa?.remarks || "",
+    trackingEnabled: Boolean(visa?.trackingEnabled),
+    caseStatus: visa?.caseStatus || "DOCUMENTS_PENDING",
+    trackingNumber: visa?.trackingNumber || "",
+    trackingUrl: visa?.trackingUrl || "",
+    trackingNote: "",
+    activityName: activity?.activityName || "",
+    bookingReference: activity?.bookingReference || "",
+    guestTitle: activity?.guestTitle || "Mr",
+    guestName: activity?.guestName || "",
+    travelDate: activity?.travelDate ? String(activity.travelDate).slice(0, 10) : "",
+    transferType: activity?.transferType || "Without Transfers",
+    validTill: activity?.validTill ? String(activity.validTill).slice(0, 10) : "",
+    duration: activity?.duration || "",
+    timings: activity?.timings || "",
+    venueAddress: activity?.venueAddress || "",
+    mapsUrl: activity?.mapsUrl || "",
+    terms: activity?.terms || ACTIVITY_DEFAULT_TERMS,
+  });
+  const [activityTickets, setActivityTickets] = useState<ActivityTicket[]>(() => {
+    const tickets = Array.isArray(activity?.tickets) ? (activity.tickets as unknown as ActivityTicket[]) : [];
+    return tickets.length ? tickets : [{ guestName: "", type: "Adult", scanCode: "" }];
   });
 
   async function handleSave() {
@@ -259,6 +285,30 @@ function SimpleEditForm({
         payload.applicationRef = form.applicationRef.trim() || undefined;
         payload.visaNumber = form.visaNumber.trim() || undefined;
         payload.remarks = form.remarks.trim() || undefined;
+        payload.trackingEnabled = form.trackingEnabled;
+        payload.caseStatus = form.caseStatus || "DOCUMENTS_PENDING";
+        payload.trackingNumber = form.trackingNumber.trim();
+        payload.trackingUrl = form.trackingUrl.trim();
+        payload.trackingNote = form.trackingNote.trim() || undefined;
+        payload.totalAmount = Number(form.totalAmount);
+      } else if (productType === "ACTIVITY") {
+        payload.activityName = form.activityName.trim() || undefined;
+        payload.bookingReference = form.bookingReference.trim() || undefined;
+        payload.guestTitle = form.guestTitle.trim() || "Mr";
+        payload.guestName = form.guestName.trim() || undefined;
+        payload.travelDate = form.travelDate || undefined;
+        payload.transferType = form.transferType.trim() || undefined;
+        payload.validTill = form.validTill || undefined;
+        payload.duration = form.duration.trim() || undefined;
+        payload.timings = form.timings.trim() || undefined;
+        payload.venueAddress = form.venueAddress.trim() || undefined;
+        payload.mapsUrl = form.mapsUrl.trim() || undefined;
+        payload.terms = form.terms.trim() || undefined;
+        payload.tickets = activityTickets.map((ticket) => ({
+          guestName: ticket.guestName?.trim() || undefined,
+          type: ticket.type || "Adult",
+          scanCode: ticket.scanCode?.trim() || undefined,
+        }));
         payload.totalAmount = Number(form.totalAmount);
       } else if (productType !== "FLIGHT") {
         payload.totalAmount = Number(form.totalAmount);
@@ -430,6 +480,221 @@ function SimpleEditForm({
                   value={form.remarks}
                   onChange={(e) => setForm({ ...form, remarks: e.target.value })}
                   rows={2}
+                />
+              </div>
+            </div>
+            <FormSettingToggle
+              label="Track this visa case"
+              description="Optional. Keep the application stage and tracking updates on this booking."
+              checked={form.trackingEnabled}
+              onCheckedChange={(checked) => setForm({ ...form, trackingEnabled: checked })}
+            />
+            {form.trackingEnabled ? (
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div className="space-y-2">
+                  <Label>Case status</Label>
+                  <Select
+                    value={form.caseStatus}
+                    onValueChange={(value) => setForm({ ...form, caseStatus: value })}
+                  >
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {VISA_CASE_STATUS_OPTIONS.map((option) => (
+                        <SelectItem key={option.value} value={option.value}>
+                          {option.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-2">
+                  <Label>Tracking number</Label>
+                  <Input
+                    value={form.trackingNumber}
+                    onChange={(e) => setForm({ ...form, trackingNumber: e.target.value })}
+                    placeholder="Embassy or VAC tracking no."
+                  />
+                </div>
+                <div className="space-y-2 sm:col-span-2">
+                  <Label>Tracking link</Label>
+                  <Input
+                    value={form.trackingUrl}
+                    onChange={(e) => setForm({ ...form, trackingUrl: e.target.value })}
+                    placeholder="https://"
+                  />
+                </div>
+                <div className="space-y-2 sm:col-span-2">
+                  <Label>Update note</Label>
+                  <Textarea
+                    value={form.trackingNote}
+                    onChange={(e) => setForm({ ...form, trackingNote: e.target.value })}
+                    rows={2}
+                    placeholder="Submitted at VAC, passport received..."
+                  />
+                </div>
+              </div>
+            ) : null}
+          </EditFormSection>
+        )}
+
+        {productType === "ACTIVITY" && (
+          <EditFormSection title="Activities Details">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="space-y-2 sm:col-span-2">
+                <Label>Activity Name</Label>
+                <Input
+                  value={form.activityName}
+                  onChange={(e) => setForm({ ...form, activityName: e.target.value })}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label>Booking Reference</Label>
+                <Input
+                  value={form.bookingReference}
+                  onChange={(e) => setForm({ ...form, bookingReference: e.target.value })}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label>Travel Date</Label>
+                <Input
+                  type="date"
+                  value={form.travelDate}
+                  onChange={(e) => setForm({ ...form, travelDate: e.target.value })}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label>Guest Title</Label>
+                <Input
+                  value={form.guestTitle}
+                  onChange={(e) => setForm({ ...form, guestTitle: e.target.value })}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label>Guest Name</Label>
+                <Input
+                  value={form.guestName}
+                  onChange={(e) => setForm({ ...form, guestName: e.target.value })}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label>Transfer Type</Label>
+                <Select
+                  value={form.transferType}
+                  onValueChange={(v) => setForm({ ...form, transferType: v })}
+                >
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {ACTIVITY_TRANSFER_OPTIONS.map((option) => (
+                      <SelectItem key={option} value={option}>
+                        {option}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-2">
+                <Label>Valid Till</Label>
+                <Input
+                  type="date"
+                  value={form.validTill}
+                  onChange={(e) => setForm({ ...form, validTill: e.target.value })}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label>Duration (Approximately)</Label>
+                <Input
+                  value={form.duration}
+                  onChange={(e) => setForm({ ...form, duration: e.target.value })}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label>Timings</Label>
+                <Input
+                  value={form.timings}
+                  onChange={(e) => setForm({ ...form, timings: e.target.value })}
+                />
+              </div>
+              <div className="space-y-2 sm:col-span-2">
+                <Label>How to get here</Label>
+                <Textarea
+                  value={form.venueAddress}
+                  onChange={(e) => setForm({ ...form, venueAddress: e.target.value })}
+                  rows={3}
+                />
+              </div>
+              <div className="space-y-2 sm:col-span-2">
+                <Label>Open in Google Maps</Label>
+                <Input
+                  value={form.mapsUrl}
+                  onChange={(e) => setForm({ ...form, mapsUrl: e.target.value })}
+                />
+              </div>
+              <div className="space-y-3 sm:col-span-2">
+                <Label>Ticket Details</Label>
+                {activityTickets.map((ticket, index) => (
+                  <div key={index} className="grid gap-2 rounded-lg border p-3 sm:grid-cols-3">
+                    <Input
+                      value={ticket.guestName || ""}
+                      placeholder="Guest Name"
+                      onChange={(e) =>
+                        setActivityTickets((rows) =>
+                          rows.map((row, i) => (i === index ? { ...row, guestName: e.target.value } : row))
+                        )
+                      }
+                    />
+                    <Select
+                      value={ticket.type || "Adult"}
+                      onValueChange={(v) =>
+                        setActivityTickets((rows) =>
+                          rows.map((row, i) =>
+                            i === index ? { ...row, type: v as ActivityTicket["type"] } : row
+                          )
+                        )
+                      }
+                    >
+                      <SelectTrigger>
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {ACTIVITY_TICKET_TYPES.map((type) => (
+                          <SelectItem key={type} value={type}>
+                            {type}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <Input
+                      value={ticket.scanCode || ""}
+                      placeholder="Scan Code"
+                      onChange={(e) =>
+                        setActivityTickets((rows) =>
+                          rows.map((row, i) => (i === index ? { ...row, scanCode: e.target.value } : row))
+                        )
+                      }
+                    />
+                  </div>
+                ))}
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() =>
+                    setActivityTickets((rows) => [...rows, { guestName: form.guestName, type: "Adult", scanCode: "" }])
+                  }
+                >
+                  Add Ticket
+                </Button>
+              </div>
+              <div className="space-y-2 sm:col-span-2">
+                <Label>Terms and Conditions for Tickets</Label>
+                <Textarea
+                  value={form.terms}
+                  onChange={(e) => setForm({ ...form, terms: e.target.value })}
+                  rows={5}
                 />
               </div>
             </div>
@@ -832,6 +1097,7 @@ export function EditBookingDialog({
   flight,
   hotel,
   visa,
+  activity,
 }: EditBookingDialogProps) {
   const [open, setOpen] = useState(false);
   const isFlightEdit = productType === "FLIGHT" && flight;
@@ -931,6 +1197,7 @@ export function EditBookingDialog({
               flight={flight}
               hotel={hotel}
               visa={visa}
+              activity={activity}
               onClose={() => setOpen(false)}
             />
           ) : null}

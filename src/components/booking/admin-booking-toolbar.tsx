@@ -1,7 +1,7 @@
 "use client";
 
 import { usePermissions } from "@/components/auth/permissions-provider";
-import type { BookingStatus, CancellationCategory, FlightBooking, HotelBooking, ProductType, VisaBooking } from "@prisma/client";
+import type { ActivityBooking, BookingStatus, CancellationCategory, FlightBooking, HotelBooking, ProductType, VisaBooking } from "@prisma/client";
 import type { BookingCustomerContact } from "@/lib/cash-customer";
 import { BookingActions } from "@/components/booking/booking-actions";
 import { EditBookingDialog } from "@/components/booking/edit-booking-dialog";
@@ -25,6 +25,7 @@ interface AdminBookingToolbarProps {
   flight?: FlightBooking | null;
   hotel?: HotelBooking | null;
   visa?: VisaBooking | null;
+  activity?: ActivityBooking | null;
 }
 
 export function AdminBookingToolbar(props: AdminBookingToolbarProps) {
@@ -32,7 +33,7 @@ export function AdminBookingToolbar(props: AdminBookingToolbarProps) {
   const canEdit = can("bookings", "edit");
   const canDelete = can("bookings", "delete");
   const showCancel =
-    can("cancellations", "edit") &&
+    (can("bookings", "edit") || can("cancellations", "edit")) &&
     props.cancellationCategory &&
     (props.productType === "FLIGHT" || props.productType === "HOTEL");
 
@@ -52,6 +53,7 @@ export function AdminBookingToolbar(props: AdminBookingToolbarProps) {
           flight={props.flight}
           hotel={props.hotel}
           visa={props.visa}
+          activity={props.activity}
         />
       )}
       {showCancel && (

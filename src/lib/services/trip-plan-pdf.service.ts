@@ -4,7 +4,9 @@ import path from "path";
 import { getAgencySettings } from "@/lib/brand-context";
 import { getPdfLogoDataUri } from "@/lib/pdf-logo";
 import { getTripPlanById } from "@/lib/services/trip-plan.service";
-import { TripProposalPDF } from "@/templates/pdf/trip-proposal";
+import { PackageProposalPDF } from "@/templates/pdf/package-proposal-pdf";
+import { ensureProposalContent } from "@/lib/package-proposal";
+import { parseNexusItinerary } from "@/lib/trip-plan-itinerary";
 import { prisma } from "@/lib/db";
 
 function getStorageDir() {
@@ -32,14 +34,23 @@ export async function generateTripPlanPdf(tripPlanId: string) {
   if (!agency) throw new Error("Agency settings not found");
 
   const logoSrc = await getPdfLogoDataUri(agency.companyName);
+  const itinerary = parseNexusItinerary(plan.itineraryJson, plan.destinations);
+  itinerary.proposal = ensureProposalContent(itinerary, {
+    preparedFor: plan.lead.name,
+    referenceNumber: plan.lead.queryRef || "",
+  });
+  if (plan.leavingFrom) itinerary.leavingFrom = plan.leavingFrom;
+  if (plan.nationality) itinerary.nationality = plan.nationality;
+  if (plan.roomCount) itinerary.roomCount = plan.roomCount;
   const buffer = Buffer.from(
     await renderToBuffer(
-      TripProposalPDF({
+      PackageProposalPDF({
         agency,
         plan,
         lead: plan.lead,
-        items: plan.items,
+        itinerary,
         logoSrc,
+        preparedByFallback: plan.createdBy?.name,
       })
     )
   );

@@ -6,9 +6,10 @@ import { normalizeHotelRooms, totalsFromHotelRooms } from "@/lib/hotel-rooms";
 import { BAGGAGE_PRESETS, CABIN_BAGGAGE_PRESETS } from "@/lib/constants/flight";
 import { getBookingCustomerContact, isCashWalkInPhone } from "@/lib/cash-customer";
 import { splitCustomerName } from "@/lib/utils";
-import type { FlightPassenger, FlightSegment, HotelGuest, VisaApplicant } from "@/types/booking";
+import type { ActivityTicket, FlightPassenger, FlightSegment, HotelGuest, VisaApplicant } from "@/types/booking";
+import { ACTIVITY_DEFAULT_TERMS } from "@/lib/constants";
 
-export type CloneProductType = "FLIGHT" | "HOTEL" | "BUS" | "VISA";
+export type CloneProductType = "FLIGHT" | "HOTEL" | "BUS" | "VISA" | "ACTIVITY";
 
 type CloneCustomer = {
   id?: string;
@@ -39,6 +40,7 @@ export type CloneBookingSource = {
   hotelBooking?: Record<string, unknown> | null;
   busBooking?: Record<string, unknown> | null;
   visaBooking?: Record<string, unknown> | null;
+  activityBooking?: Record<string, unknown> | null;
 };
 
 function num(value: unknown, fallback = 0) {
@@ -326,6 +328,11 @@ function cloneVisa(booking: CloneBookingSource) {
     appointmentDate: toDateInput(visa.appointmentDate),
     stayDuration: text(visa.stayDuration),
     visaRemarks: text(visa.remarks),
+    trackingEnabled: false,
+    caseStatus: "DOCUMENTS_PENDING",
+    trackingNumber: "",
+    trackingUrl: "",
+    trackingNote: "",
     visaApplicants: applicants.length
       ? applicants.map((applicant) => ({
           title: applicant.title || "Mr",
@@ -346,6 +353,34 @@ function cloneVisa(booking: CloneBookingSource) {
   };
 }
 
+function cloneActivity(booking: CloneBookingSource) {
+  const activity = booking.activityBooking || {};
+  const tickets = Array.isArray(activity.tickets) ? (activity.tickets as ActivityTicket[]) : [];
+
+  return {
+    ...invoiceFields(activity, booking.totalAmount),
+    activityName: text(activity.activityName),
+    bookingReference: "",
+    guestTitle: text(activity.guestTitle) || "Mr",
+    guestName: text(activity.guestName),
+    travelDate: toDateInput(activity.travelDate),
+    transferType: text(activity.transferType) || "Without Transfers",
+    validTill: toDateInput(activity.validTill),
+    duration: text(activity.duration),
+    timings: text(activity.timings),
+    venueAddress: text(activity.venueAddress),
+    mapsUrl: text(activity.mapsUrl),
+    terms: text(activity.terms) || ACTIVITY_DEFAULT_TERMS,
+    activityTickets: tickets.length
+      ? tickets.map((ticket) => ({
+          guestName: ticket.guestName || "",
+          type: ticket.type || "Adult",
+          scanCode: "",
+        }))
+      : [{ guestName: "", type: "Adult" as const, scanCode: "" }],
+  };
+}
+
 export function buildCloneWizardPatch(booking: CloneBookingSource) {
   const customer = cloneCustomer(booking);
   const product =
@@ -355,7 +390,9 @@ export function buildCloneWizardPatch(booking: CloneBookingSource) {
         ? cloneBus(booking)
         : booking.productType === "VISA"
           ? cloneVisa(booking)
-          : cloneFlight(booking);
+          : booking.productType === "ACTIVITY"
+            ? cloneActivity(booking)
+            : cloneFlight(booking);
 
   return {
     productType: booking.productType,

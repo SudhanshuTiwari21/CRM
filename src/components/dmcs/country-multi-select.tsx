@@ -142,7 +142,7 @@ export function CountryMultiSelect({ value, onChange, disabled }: Props) {
       <div className="flex items-center justify-between gap-2">
         <p className="text-[11px] text-muted-foreground">
           {source === "api"
-            ? "Countries from Rest Countries API"
+            ? "Countries from the live country catalog"
             : source === "fallback"
               ? "Using offline country list"
               : ""}

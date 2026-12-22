@@ -6,9 +6,11 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import {
   ArrowLeft,
+  BookOpen,
   Building2,
   Car,
   Check,
+  Download,
   Loader2,
   Plane,
   Plus,
@@ -36,6 +38,8 @@ import { DEFAULT_TRIP_TERMS } from "@/lib/constants/trip-plan";
 import { formatCurrency } from "@/lib/utils";
 import { parseApiResponse } from "@/lib/parse-api-response";
 import { computeNexusTotals, mapNexusToTripPlanPayload } from "@/lib/nexus-trip-plan-mapper";
+import { ensureProposalContent, proposalTermsText } from "@/lib/package-proposal";
+import { PackageProposalEditor } from "@/components/trip-plan/package-proposal-editor";
 import {
   buildCityDayMap,
   newId,
@@ -71,7 +75,7 @@ type CatalogActivity = {
   sellPrice: number | string;
 };
 
-type NavKey = "flights" | "transfers" | "insurance" | string; // string = city name
+type NavKey = "flights" | "transfers" | "insurance" | "proposal" | string; // string = city name
 
 function toDateInput(value?: string | Date | null) {
   if (!value) return "";
@@ -153,6 +157,10 @@ export function NexusTripPlanBuilder({
     if (initialPlan?.leavingFrom) base.leavingFrom = initialPlan.leavingFrom;
     if (initialPlan?.nationality) base.nationality = initialPlan.nationality;
     if (initialPlan?.roomCount) base.roomCount = initialPlan.roomCount;
+    base.proposal = ensureProposalContent(base, {
+      preparedFor: lead.name,
+      referenceNumber: lead.queryRef || "",
+    });
     return base;
   });
 
@@ -172,10 +180,44 @@ export function NexusTripPlanBuilder({
   const perAdult = adultCount > 0 ? totals.sell / adultCount : totals.sell;
 
   useEffect(() => {
-    if (!cities.includes(activeNav) && activeNav !== "flights" && activeNav !== "transfers" && activeNav !== "insurance") {
+    if (
+      !cities.includes(activeNav) &&
+      activeNav !== "flights" &&
+      activeNav !== "transfers" &&
+      activeNav !== "insurance" &&
+      activeNav !== "proposal"
+    ) {
       setActiveNav(cities[0] || "flights");
     }
   }, [cities, activeNav]);
+
+  useEffect(() => {
+    setItinerary((prev) => {
+      const proposal = ensureProposalContent(prev, {
+        preparedFor: lead.name,
+        referenceNumber: lead.queryRef || "",
+      });
+      const sameDays =
+        prev.proposal.days.length === proposal.days.length &&
+        prev.proposal.days.every((day, index) => {
+          const next = proposal.days[index];
+          return day.dayNumber === next?.dayNumber && day.overnightHotel === next.overnightHotel;
+        });
+      const sameCover =
+        prev.proposal.destinationLabel === proposal.destinationLabel &&
+        prev.proposal.referenceNumber === proposal.referenceNumber &&
+        prev.proposal.preparedFor === proposal.preparedFor;
+      if (
+        sameDays &&
+        sameCover &&
+        prev.proposal.disclaimer &&
+        prev.proposal.termsSections.length
+      ) {
+        return prev;
+      }
+      return { ...prev, proposal };
+    });
+  }, [itinerary.destinations, itinerary.hotels, lead.name, lead.queryRef]);
 
   useEffect(() => {
     if (!activityPicker) return;
@@ -243,6 +285,9 @@ export function NexusTripPlanBuilder({
           city,
           title: "One-way Transfer",
           details: "Private Vehicle (6 am - 10 pm)",
+          dayNumber: cityDays.find((day) => day.city === city)?.dayNumber || 1,
+          badge: "Private Transfers",
+          bags: "",
           costPrice: 0,
           sellPrice: 0,
         },
@@ -301,11 +346,17 @@ export function NexusTripPlanBuilder({
       childCount,
       infantCount,
       offerPrice: totals.sell,
-      inclusions,
-      exclusions,
-      terms,
+          inclusions,
+      exclusions: itinerary.proposal.termsSections.find((section) => section.title === "Exclusions")?.body || exclusions,
+      terms: proposalTermsText(itinerary.proposal) || terms,
       internalNotes,
-      itinerary,
+      itinerary: {
+        ...itinerary,
+        proposal: ensureProposalContent(itinerary, {
+          preparedFor: lead.name,
+          referenceNumber: lead.queryRef || "",
+        }),
+      },
     });
 
     if (send) {
@@ -419,6 +470,9 @@ export function NexusTripPlanBuilder({
             {childCount ? ` · ${childCount} children` : ""}
           </span>
           <span className="ml-auto font-semibold">{formatCurrency(totals.sell)}</span>
+              <Button variant="outline" size="sm" onClick={() => setActiveNav("proposal")}>
+            Proposal editor
+          </Button>
           <Button variant="outline" size="sm" onClick={() => setDetailsOpen(true)}>
             Update trip details
           </Button>
@@ -459,6 +513,13 @@ export function NexusTripPlanBuilder({
               onClick={() => setActiveNav("insurance")}
             >
               <Shield className="h-4 w-4" />
+            </NavIcon>
+            <NavIcon
+              active={activeNav === "proposal"}
+              label="Proposal editor"
+              onClick={() => setActiveNav("proposal")}
+            >
+              <BookOpen className="h-4 w-4" />
             </NavIcon>
           </div>
 
@@ -637,6 +698,18 @@ export function NexusTripPlanBuilder({
                           }))
                         }
                       />
+                      <Input
+                        value={h.starRating || ""}
+                        placeholder="Star rating, e.g. 5"
+                        onChange={(e) =>
+                          setItinerary((prev) => ({
+                            ...prev,
+                            hotels: prev.hotels.map((x) =>
+                              x.id === h.id ? { ...x, starRating: e.target.value } : x
+                            ),
+                          }))
+                        }
+                      />
                       <div className="grid gap-2 sm:grid-cols-2">
                         <div>
                           <Label>Cost</Label>
@@ -714,6 +787,54 @@ export function NexusTripPlanBuilder({
                           }))
                         }
                       />
+                      <div className="grid gap-2 sm:grid-cols-3">
+                        <div>
+                          <Label>Day</Label>
+                          <Input
+                            type="number"
+                            min={1}
+                            value={t.dayNumber || 1}
+                            onChange={(e) =>
+                              setItinerary((prev) => ({
+                                ...prev,
+                                transfers: prev.transfers.map((x) =>
+                                  x.id === t.id ? { ...x, dayNumber: Number(e.target.value) || 1 } : x
+                                ),
+                              }))
+                            }
+                          />
+                        </div>
+                        <div>
+                          <Label>Badge</Label>
+                          <Input
+                            value={t.badge || ""}
+                            placeholder="Private Transfers"
+                            onChange={(e) =>
+                              setItinerary((prev) => ({
+                                ...prev,
+                                transfers: prev.transfers.map((x) =>
+                                  x.id === t.id ? { ...x, badge: e.target.value } : x
+                                ),
+                              }))
+                            }
+                          />
+                        </div>
+                        <div>
+                          <Label>Bags</Label>
+                          <Input
+                            value={t.bags || ""}
+                            placeholder="4 Bags"
+                            onChange={(e) =>
+                              setItinerary((prev) => ({
+                                ...prev,
+                                transfers: prev.transfers.map((x) =>
+                                  x.id === t.id ? { ...x, bags: e.target.value } : x
+                                ),
+                              }))
+                            }
+                          />
+                        </div>
+                      </div>
                       <div className="grid gap-2 sm:grid-cols-2">
                         <div>
                           <Label>Cost</Label>
@@ -791,7 +912,19 @@ export function NexusTripPlanBuilder({
                                       <X className="h-3.5 w-3.5 text-muted-foreground" />
                                     </button>
                                   </div>
-                                  {a.tag && <Badge variant="secondary" className="mt-1">{a.tag}</Badge>}
+                                  <Input
+                                    className="mt-2 h-8"
+                                    value={a.tag}
+                                    placeholder="Badge, e.g. Private Transfers"
+                                    onChange={(e) =>
+                                      setItinerary((prev) => ({
+                                        ...prev,
+                                        activities: prev.activities.map((x) =>
+                                          x.id === a.id ? { ...x, tag: e.target.value } : x
+                                        ),
+                                      }))
+                                    }
+                                  />
                                   <p className="mt-1 text-xs font-medium text-primary">
                                     + {formatCurrency(a.sellPrice)}
                                   </p>
@@ -833,6 +966,16 @@ export function NexusTripPlanBuilder({
               </section>
             )}
 
+            {activeNav === "proposal" && (
+              <PackageProposalEditor
+                itinerary={itinerary}
+                travelDate={travelDate}
+                title={title}
+                onTitleChange={setTitle}
+                onChange={setItinerary}
+              />
+            )}
+
             {activeNav === "insurance" && (
               <section className="rounded-lg border border-dashed p-6 text-sm text-muted-foreground">
                 Insurance can be added as a priced line later. For now use city activities / notes, or add a
@@ -861,6 +1004,14 @@ export function NexusTripPlanBuilder({
                 {saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
                 Save draft
               </Button>
+              {planId ? (
+                <Button variant="outline" className="mt-2 w-full" asChild>
+                  <a href={`/api/crm/trip-plans/${planId}/pdf`} target="_blank" rel="noreferrer">
+                    <Download className="mr-2 h-4 w-4" />
+                    Open proposal PDF
+                  </a>
+                </Button>
+              ) : null}
             </div>
             <div className="max-h-[480px] space-y-3 overflow-y-auto rounded-lg border bg-card p-4 text-sm">
               <p className="font-semibold">Trip Summary</p>

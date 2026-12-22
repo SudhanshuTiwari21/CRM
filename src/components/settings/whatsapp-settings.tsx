@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { WHATSAPP_APPROVAL_TEMPLATES } from "@/lib/whatsapp-templates";
 
 interface WhatsAppStatus {
   enabled: boolean;
@@ -177,6 +178,25 @@ export function WhatsAppSettings({
             Booking messages use the approved template booking_confirmation with variables for name,
             booking ID, PNR, airline, route, travel date, passengers, and amount, plus the voucher or ticket PDF.
           </p>
+          <p>
+            Visa case updates, cancellations, refund-stage updates, flight delays, and support ticket replies use the templates below. Approve them in
+            WhatsApp Manager before those messages can be delivered.
+          </p>
+        </div>
+
+        <div className="space-y-3">
+          <p className="text-sm font-medium">Templates to approve</p>
+          {WHATSAPP_APPROVAL_TEMPLATES.map((template) => (
+            <div key={template.name} className="rounded-lg border p-3 text-sm">
+              <div className="flex flex-wrap items-center gap-2">
+                <p className="font-medium">{template.name}</p>
+                <Badge variant="outline">{template.category}</Badge>
+                <Badge variant="outline">{template.language}</Badge>
+              </div>
+              <p className="mt-1 text-xs text-muted-foreground">{template.purpose}</p>
+              <pre className="mt-2 whitespace-pre-wrap rounded-md bg-muted/40 p-3 text-xs">{template.body}</pre>
+            </div>
+          ))}
         </div>
 
         <div className="flex gap-2">

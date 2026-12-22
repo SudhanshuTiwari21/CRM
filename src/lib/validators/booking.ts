@@ -454,6 +454,11 @@ export const offlineVisaBookingSchema = z
   appointmentDate: z.string().optional(),
   stayDuration: z.string().optional(),
   remarks: z.string().optional(),
+  trackingEnabled: z.boolean().optional(),
+  caseStatus: z.string().optional(),
+  trackingNumber: z.string().optional(),
+  trackingUrl: z.string().optional(),
+  trackingNote: z.string().optional(),
   applicants: z.array(visaApplicantSchema).min(1, "At least one applicant is required"),
   paymentMethod: z.enum(["UPI", "Cash", "Card", "Bank Transfer", "CREDIT"]).optional(),
   internalNotes: z.string().optional(),
@@ -496,11 +501,59 @@ export const offlineBusBookingSchema = z
   })
   .superRefine(refineOfflineBilling);
 
+export const activityTicketSchema = z.object({
+  guestName: z.string().optional(),
+  type: z.enum(["Adult", "Child", "Infant"]),
+  scanCode: z.string().optional(),
+});
+
+export const offlineActivityBookingSchema = z
+  .object({
+  productType: z.literal("ACTIVITY"),
+  channel: z.literal("OFFLINE"),
+  billingType: z.enum(["CASH", "LEDGER"]),
+  cashBillTo: cashBillToSchema.optional(),
+  ledgerBillTo: cashBillToSchema.optional(),
+  ledgerMode: z.enum(["EXISTING", "NEW"]).optional(),
+  customerId: z.string().optional(),
+  customer: customerSchema.optional(),
+  totalAmount: z.coerce.number().positive(),
+  activityName: z.string().min(1, "Activity name is required"),
+  bookingReference: z.string().optional(),
+  guestTitle: z.string().optional(),
+  guestName: z.string().min(1, "Guest name is required"),
+  travelDate: z.string().min(1, "Travel date is required"),
+  transferType: z.string().min(1, "Transfer type is required"),
+  validTill: z.string().optional(),
+  duration: z.string().optional(),
+  timings: z.string().optional(),
+  venueAddress: z.string().optional(),
+  mapsUrl: z.string().optional(),
+  terms: z.string().optional(),
+  tickets: z.array(activityTicketSchema).min(1, "At least one ticket is required"),
+  paymentMethod: z.enum(["UPI", "Cash", "Card", "Bank Transfer", "CREDIT"]).optional(),
+  internalNotes: z.string().optional(),
+  invoiceTaxType: z.enum(["ITC", "NON_ITC"]),
+  buyerGstin: z
+    .string()
+    .optional()
+    .or(z.literal(""))
+    .refine((v) => !v || gstinRegex.test(v.toUpperCase()), "Invalid GSTIN format"),
+  baseFare: z.coerce.number().min(0),
+  serviceCharge: z.coerce.number().min(0),
+  serviceChargeGstMode: z.enum(["EXTRA", "INCLUSIVE"]).optional(),
+  discountAmount: z.coerce.number().min(0).optional(),
+  invoiceNarration: z.string().optional(),
+  msmeNumber: z.string().optional(),
+  })
+  .superRefine(refineOfflineBilling);
+
 export const offlineBookingSchema = z.union([
   offlineFlightBookingSchema,
   offlineHotelBookingSchema,
   offlineBusBookingSchema,
   offlineVisaBookingSchema,
+  offlineActivityBookingSchema,
 ]);
 
 export const confirmPnrSchema = z.object({

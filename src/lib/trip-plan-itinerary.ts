@@ -20,6 +20,7 @@ export type NexusHotelStay = {
   stayType: string;
   hotelName: string;
   description: string;
+  starRating?: string;
   costPrice: number;
   sellPrice: number;
 };
@@ -29,8 +30,48 @@ export type NexusTransfer = {
   city: string;
   title: string;
   details: string;
+  dayNumber?: number;
+  badge?: string;
+  bags?: string;
   costPrice: number;
   sellPrice: number;
+};
+
+export type MealInclusion = "INCLUDED" | "NOT_INCLUDED" | "HIDDEN";
+
+export type PackageProposalDay = {
+  dayNumber: number;
+  title: string;
+  narrative: string;
+  notes: string;
+  warning: string;
+  flightLine: string;
+  overnightHotel: string;
+  breakfast: MealInclusion;
+  lunch: MealInclusion;
+  dinner: MealInclusion;
+  image: string;
+};
+
+export type PackageTermSection = {
+  id: string;
+  title: string;
+  body: string;
+};
+
+export type PackageProposalContent = {
+  referenceNumber: string;
+  destinationLabel: string;
+  childAges: string;
+  coverImage: string;
+  introImage: string;
+  preparedFor: string;
+  preparedByName: string;
+  preparedByPhone: string;
+  preparedByEmail: string;
+  disclaimer: string;
+  days: PackageProposalDay[];
+  termsSections: PackageTermSection[];
 };
 
 export type NexusDayActivity = {
@@ -57,6 +98,7 @@ export type NexusItineraryState = {
   hotels: NexusHotelStay[];
   transfers: NexusTransfer[];
   activities: NexusDayActivity[];
+  proposal: PackageProposalContent;
 };
 
 export function newId() {
@@ -85,6 +127,24 @@ export function emptyNexusItinerary(partial?: Partial<NexusItineraryState>): Nex
     hotels: partial?.hotels || [],
     transfers: partial?.transfers || [],
     activities: partial?.activities || [],
+    proposal: partial?.proposal || emptyPackageProposal(),
+  };
+}
+
+export function emptyPackageProposal(partial?: Partial<PackageProposalContent>): PackageProposalContent {
+  return {
+    referenceNumber: partial?.referenceNumber || "",
+    destinationLabel: partial?.destinationLabel || "",
+    childAges: partial?.childAges || "",
+    coverImage: partial?.coverImage || "",
+    introImage: partial?.introImage || "",
+    preparedFor: partial?.preparedFor || "",
+    preparedByName: partial?.preparedByName || "",
+    preparedByPhone: partial?.preparedByPhone || "",
+    preparedByEmail: partial?.preparedByEmail || "",
+    disclaimer: partial?.disclaimer || "",
+    days: partial?.days || [],
+    termsSections: partial?.termsSections || [],
   };
 }
 
@@ -116,10 +176,52 @@ export function parseNexusItinerary(raw: unknown, fallbackDestinations?: string 
       hotels: Array.isArray(obj.hotels) ? obj.hotels : [],
       transfers: Array.isArray(obj.transfers) ? obj.transfers : [],
       activities: Array.isArray(obj.activities) ? obj.activities : [],
+      proposal: parsePackageProposal(obj.proposal),
     });
   }
   return emptyNexusItinerary({
     destinations: parseDestinationsFromString(fallbackDestinations),
+  });
+}
+
+function parsePackageProposal(raw: unknown): PackageProposalContent {
+  if (!raw || typeof raw !== "object") return emptyPackageProposal();
+  const obj = raw as Partial<PackageProposalContent>;
+  const meal = (value: unknown): MealInclusion =>
+    value === "INCLUDED" || value === "HIDDEN" ? value : "NOT_INCLUDED";
+  return emptyPackageProposal({
+    referenceNumber: typeof obj.referenceNumber === "string" ? obj.referenceNumber : "",
+    destinationLabel: typeof obj.destinationLabel === "string" ? obj.destinationLabel : "",
+    childAges: typeof obj.childAges === "string" ? obj.childAges : "",
+    coverImage: typeof obj.coverImage === "string" ? obj.coverImage : "",
+    introImage: typeof obj.introImage === "string" ? obj.introImage : "",
+    preparedFor: typeof obj.preparedFor === "string" ? obj.preparedFor : "",
+    preparedByName: typeof obj.preparedByName === "string" ? obj.preparedByName : "",
+    preparedByPhone: typeof obj.preparedByPhone === "string" ? obj.preparedByPhone : "",
+    preparedByEmail: typeof obj.preparedByEmail === "string" ? obj.preparedByEmail : "",
+    disclaimer: typeof obj.disclaimer === "string" ? obj.disclaimer : "",
+    days: Array.isArray(obj.days)
+      ? obj.days.map((day, index) => ({
+          dayNumber: Number(day?.dayNumber) || index + 1,
+          title: day?.title || "",
+          narrative: day?.narrative || "",
+          notes: day?.notes || "",
+          warning: day?.warning || "",
+          flightLine: day?.flightLine || "",
+          overnightHotel: day?.overnightHotel || "",
+          breakfast: meal(day?.breakfast),
+          lunch: meal(day?.lunch),
+          dinner: meal(day?.dinner),
+          image: typeof day?.image === "string" ? day.image : "",
+        }))
+      : [],
+    termsSections: Array.isArray(obj.termsSections)
+      ? obj.termsSections.map((section) => ({
+          id: section?.id || newId(),
+          title: section?.title || "",
+          body: section?.body || "",
+        }))
+      : [],
   });
 }
 

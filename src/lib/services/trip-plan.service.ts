@@ -25,6 +25,13 @@ export const tripPlanInclude = {
   items: { orderBy: [{ dayNumber: "asc" as const }, { sortOrder: "asc" as const }] },
 } satisfies Prisma.TripPlanInclude;
 
+const tripPlanWriteSelect = {
+  id: true,
+  version: true,
+  status: true,
+  leadId: true,
+} satisfies Prisma.TripPlanSelect;
+
 function parseDate(value?: string | null) {
   if (!value?.trim()) return null;
   const d = new Date(value);
@@ -172,7 +179,7 @@ export async function createTripPlan(leadId: string, input: CreateTripPlanInput,
         createdById: userId,
         items: { create: items },
       },
-      include: tripPlanInclude,
+      select: tripPlanWriteSelect,
     });
 
     await tx.lead.update({
@@ -184,7 +191,7 @@ export async function createTripPlan(leadId: string, input: CreateTripPlanInput,
     });
 
     return created;
-  });
+  }, { timeout: 30000, maxWait: 10000 });
 
   return plan;
 }
@@ -251,7 +258,7 @@ export async function updateTripPlan(id: string, input: UpdateTripPlanInput, use
         sentAt,
         ...(items ? { items: { create: items } } : {}),
       },
-      include: tripPlanInclude,
+      select: tripPlanWriteSelect,
     });
 
     if (input.status === "SENT") {
@@ -278,7 +285,7 @@ export async function updateTripPlan(id: string, input: UpdateTripPlanInput, use
     }
 
     return updated;
-  });
+  }, { timeout: 30000, maxWait: 10000 });
 
   return plan;
 }

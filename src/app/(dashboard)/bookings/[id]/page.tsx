@@ -13,12 +13,14 @@ import { ResendWhatsAppButton } from "@/components/booking/resend-whatsapp-butto
 import { CHANNEL_LABELS, PRODUCT_LABELS } from "@/lib/constants";
 import { formatCurrency, formatDateTime, formatDate } from "@/lib/utils";
 import { formatFlightWallClock } from "@/lib/flight-datetime";
-import type { FlightSegment, FlightPassenger, HotelGuest, BusPassenger, VisaApplicant } from "@/types/booking";
+import type { FlightSegment, FlightPassenger, HotelGuest, BusPassenger, VisaApplicant, ActivityTicket } from "@/types/booking";
+import { activityMapsUrl } from "@/lib/constants";
 import { normalizeHotelRooms } from "@/lib/hotel-rooms";
 import { buildBaseFareLines, passengerFareLabel } from "@/lib/flight-fare-breakup";
 import { addonDetailLines, addonTypeLabel } from "@/lib/flight-addon";
 import { buildSectorSummary, connectionGapText, connectionGapTitle, itineraryBadgeLabel, multiCityUsesConnections, showsConnectionAfter } from "@/lib/flight-layover";
 import { resolveCancellationCategory, computeB2BNetRefund } from "@/lib/cancellation-category";
+import { cancellationStageLabel } from "@/lib/cancellation-request";
 import { getBookingCustomerContact, formatBillingAddress } from "@/lib/cash-customer";
 import { passengerHasFrequentFlyer } from "@/lib/frequent-flyer";
 import { passengerNeedsWheelchair } from "@/lib/special-assistance";
@@ -30,6 +32,8 @@ import { Badge } from "@/components/ui/badge";
 import { getActiveDbBrand } from "@/lib/brand-context";
 import { getFlightTrackerStatus } from "@/lib/flightbyte/client";
 import { BookingFlightTracking } from "@/components/booking/booking-flight-tracking";
+import { VisaCaseTracking } from "@/components/booking/visa-case-tracking";
+import { visaCaseStatusLabel } from "@/lib/visa-tracking";
 import { CloneBookingButton } from "@/components/booking/clone-booking-button";
 
 export default async function BookingDetailPage({ params }: { params: Promise<{ id: string }> }) {
@@ -45,6 +49,7 @@ export default async function BookingDetailPage({ params }: { params: Promise<{ 
       hotelBooking: true,
       busBooking: true,
       visaBooking: true,
+      activityBooking: true,
       payments: true,
       documents: true,
       emailLogs: { orderBy: { createdAt: "desc" } },
@@ -55,6 +60,10 @@ export default async function BookingDetailPage({ params }: { params: Promise<{ 
       },
       cancellation: {
         include: { cancelledBy: { select: { name: true } } },
+      },
+      cancellationRequests: {
+        orderBy: { createdAt: "desc" },
+        take: 1,
       },
       flightWatches: {
         orderBy: { createdAt: "desc" },
@@ -164,6 +173,11 @@ export default async function BookingDetailPage({ params }: { params: Promise<{ 
                   ? (JSON.parse(JSON.stringify(booking.visaBooking)) as typeof booking.visaBooking)
                   : null
               }
+              activity={
+                booking.activityBooking
+                  ? (JSON.parse(JSON.stringify(booking.activityBooking)) as typeof booking.activityBooking)
+                  : null
+              }
             />
           </div>
         }
@@ -174,6 +188,9 @@ export default async function BookingDetailPage({ params }: { params: Promise<{ 
         {booking.billingType === "CASH" && <Badge variant="secondary">Cash Bill</Badge>}
         {booking.billingType === "LEDGER" && <Badge variant="outline">Ledger Bill</Badge>}
         {booking.pnr && <Badge variant="info">PNR: {booking.pnr}</Badge>}
+        {booking.visaBooking?.trackingEnabled && (
+          <Badge variant="secondary">{visaCaseStatusLabel(booking.visaBooking.caseStatus)}</Badge>
+        )}
         <Badge variant="outline">{formatCurrency(booking.totalAmount)}</Badge>
         <Badge variant="outline">Payment: {booking.paymentStatus}</Badge>
       </div>
@@ -458,6 +475,66 @@ export default async function BookingDetailPage({ params }: { params: Promise<{ 
               </CardContent>
             </Card>
           )}
+          {booking.visaBooking && (
+            <div className="mt-4">
+              <VisaCaseTracking
+                bookingId={booking.id}
+                visa={{
+                  trackingEnabled: booking.visaBooking.trackingEnabled,
+                  caseStatus: booking.visaBooking.caseStatus,
+                  trackingNumber: booking.visaBooking.trackingNumber,
+                  trackingUrl: booking.visaBooking.trackingUrl,
+                  trackingUpdatedAt: booking.visaBooking.trackingUpdatedAt,
+                  trackingHistory: booking.visaBooking.trackingHistory,
+                }}
+              />
+            </div>
+          )}
+          {booking.activityBooking && (
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-base">{booking.activityBooking.activityName}</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-2 text-sm">
+                <p>This is your E-Ticket</p>
+                {booking.activityBooking.bookingReference && (
+                  <p>Booking Reference: {booking.activityBooking.bookingReference}</p>
+                )}
+                <p>
+                  Guest Name: {[booking.activityBooking.guestTitle, booking.activityBooking.guestName].filter(Boolean).join(" ")}
+                </p>
+                <p>Travel Date: {formatDate(booking.activityBooking.travelDate)}</p>
+                <p>Transfer Type: {booking.activityBooking.transferType}</p>
+                {booking.activityBooking.validTill && (
+                  <p>Valid Till: {formatDate(booking.activityBooking.validTill)}</p>
+                )}
+                {booking.activityBooking.duration && (
+                  <p>Duration (Approximately): {booking.activityBooking.duration}</p>
+                )}
+                {booking.activityBooking.timings && <p>Timings: {booking.activityBooking.timings}</p>}
+                {booking.activityBooking.venueAddress && (
+                  <p className="whitespace-pre-wrap">How to get here: {booking.activityBooking.venueAddress}</p>
+                )}
+                {activityMapsUrl(booking.activityBooking.venueAddress, booking.activityBooking.mapsUrl) && (
+                  <p>
+                    <a
+                      href={activityMapsUrl(booking.activityBooking.venueAddress, booking.activityBooking.mapsUrl)}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-primary underline"
+                    >
+                      Open in Google Maps
+                    </a>
+                  </p>
+                )}
+                {booking.activityBooking.terms && (
+                  <p className="whitespace-pre-wrap text-muted-foreground">
+                    Terms and Conditions for Tickets: {booking.activityBooking.terms}
+                  </p>
+                )}
+              </CardContent>
+            </Card>
+          )}
           {booking.busBooking && (
             <Card>
               <CardHeader><CardTitle className="text-base">{booking.busBooking.operator}</CardTitle></CardHeader>
@@ -565,6 +642,24 @@ export default async function BookingDetailPage({ params }: { params: Promise<{ 
                   ))}
                 </div>
               )}
+              {booking.activityBooking && (
+                <div className="space-y-3">
+                  <p className="text-xs text-muted-foreground">Place Image against the scanner</p>
+                  {(booking.activityBooking.tickets as unknown as ActivityTicket[]).map((ticket, i) => (
+                    <div key={i} className="rounded-lg border p-3">
+                      <p className="font-medium">
+                        {ticket.guestName ||
+                          [booking.activityBooking?.guestTitle, booking.activityBooking?.guestName]
+                            .filter(Boolean)
+                            .join(" ")}
+                      </p>
+                      <p className="text-sm text-muted-foreground">
+                        Ticket Details · Type: {ticket.type} · Scan Code: {ticket.scanCode || "-"}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              )}
               {booking.busBooking && (
                 <div className="space-y-3">
                   {(booking.busBooking.passengers as unknown as BusPassenger[]).map((p, i) => (
@@ -649,6 +744,29 @@ export default async function BookingDetailPage({ params }: { params: Promise<{ 
                   </div>
                 </div>
               )}
+              {booking.activityBooking?.baseFare != null && (
+                <div className="rounded-lg border p-4 text-sm space-y-2">
+                  <p className="font-medium">
+                    Invoice: {booking.activityBooking.invoiceTaxType === "ITC" ? "ITC (B2B)" : "Non-ITC (B2C)"}
+                  </p>
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    <p><span className="text-muted-foreground">Activity Charges:</span> {formatCurrency(Number(booking.activityBooking.baseFare))}</p>
+                    <p><span className="text-muted-foreground">Service Charge:</span> {formatCurrency(Number(booking.activityBooking.serviceCharge || 0))}</p>
+                    {Number(booking.activityBooking.cgstAmount) > 0 && (
+                      <p><span className="text-muted-foreground">CGST ({Number(booking.activityBooking.cgstRate)}%):</span> {formatCurrency(Number(booking.activityBooking.cgstAmount))}</p>
+                    )}
+                    {Number(booking.activityBooking.sgstAmount) > 0 && (
+                      <p><span className="text-muted-foreground">SGST ({Number(booking.activityBooking.sgstRate)}%):</span> {formatCurrency(Number(booking.activityBooking.sgstAmount))}</p>
+                    )}
+                    {Number(booking.activityBooking.igstAmount) > 0 && (
+                      <p><span className="text-muted-foreground">IGST ({Number(booking.activityBooking.igstRate)}%):</span> {formatCurrency(Number(booking.activityBooking.igstAmount))}</p>
+                    )}
+                    {booking.activityBooking.buyerGstin && (
+                      <p className="sm:col-span-2"><span className="text-muted-foreground">Buyer GSTIN:</span> {booking.activityBooking.buyerGstin}</p>
+                    )}
+                  </div>
+                </div>
+              )}
               {booking.hotelBooking?.baseFare != null && (
                 <div className="rounded-lg border p-4 text-sm space-y-2">
                   <p className="font-medium">
@@ -720,9 +838,26 @@ export default async function BookingDetailPage({ params }: { params: Promise<{ 
             <CardContent className="pt-6">
               {!booking.cancellation ? (
                 <div className="space-y-2 text-sm text-muted-foreground">
-                  <p>This booking has not been cancelled.</p>
-                  {(isFlight || isHotel) && booking.status !== "CANCELLED" && (
-                    <p>Use the &quot;Cancel Booking&quot; button in the header to record a cancellation.</p>
+                  {booking.cancellationRequests[0] && booking.cancellationRequests[0].stage !== "REJECTED" ? (
+                    <div className="space-y-2 text-foreground">
+                      <p>
+                        Cancellation request{" "}
+                        <Link href={`/cancellations/requests/${booking.cancellationRequests[0].id}`} className="text-primary hover:underline">
+                          {booking.cancellationRequests[0].reference}
+                        </Link>{" "}
+                        is in the refund queue.
+                      </p>
+                      <p className="text-muted-foreground">
+                        Stage: {cancellationStageLabel(booking.cancellationRequests[0].stage, booking.cancellationRequests[0].category)}
+                      </p>
+                    </div>
+                  ) : (
+                    <>
+                      <p>This booking has not been cancelled.</p>
+                      {(isFlight || isHotel) && booking.status !== "CANCELLED" && (
+                        <p>Use the &quot;Request cancellation&quot; button in the header to add it to the cancellation queue.</p>
+                      )}
+                    </>
                   )}
                 </div>
               ) : (
@@ -807,7 +942,9 @@ export default async function BookingDetailPage({ params }: { params: Promise<{ 
                         To: {wa.to} • {wa.status} • {wa.sentAt ? formatDateTime(wa.sentAt) : "Pending"}
                       </p>
                       {wa.error && <p className="text-xs text-destructive">{wa.error}</p>}
-                      {booking.whatsappLogs[0]?.status === "FAILED" && wa.id === booking.whatsappLogs[0].id && (
+                      {booking.whatsappLogs[0]?.status === "FAILED" &&
+                        wa.id === booking.whatsappLogs[0].id &&
+                        ["booking_confirmed", "itinerary_voucher", "booking_confirmation"].includes(wa.template) && (
                         <ResendWhatsAppButton bookingId={booking.id} />
                       )}
                     </div>

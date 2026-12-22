@@ -14,7 +14,7 @@ export interface AccountingBillRow {
   buyerGstin: string | null;
   invoiceTaxType: InvoiceTaxType;
   msmeNumber: string | null;
-  productType: "FLIGHT" | "HOTEL" | "VISA";
+  productType: "FLIGHT" | "HOTEL" | "VISA" | "ACTIVITY";
   segment: string;
   baseFare: number;
   serviceCharge: number;
@@ -73,7 +73,7 @@ export async function getAccountingBills(params: {
       : {};
   const msmeFilter = params.msmeNumber ? { msmeNumber: params.msmeNumber } : {};
 
-  const [flightBookings, hotelBookings, visaBookings] = await Promise.all([
+  const [flightBookings, hotelBookings, visaBookings, activityBookings] = await Promise.all([
     prisma.booking.findMany({
       where: {
         brandId,
@@ -128,6 +128,25 @@ export async function getAccountingBills(params: {
       include: {
         customer: true,
         visaBooking: true,
+      },
+      orderBy: { createdAt: "desc" },
+    }),
+    prisma.booking.findMany({
+      where: {
+        brandId,
+        productType: "ACTIVITY",
+        activityBooking: {
+          is: {
+            baseFare: { not: null },
+            ...taxFilter,
+            ...msmeFilter,
+          },
+        },
+        ...dateFilter,
+      },
+      include: {
+        customer: true,
+        activityBooking: true,
       },
       orderBy: { createdAt: "desc" },
     }),
@@ -229,7 +248,39 @@ export async function getAccountingBills(params: {
       };
     });
 
-  const rows = [...flightRows, ...hotelRows, ...visaRows].sort(
+  const activityRows: AccountingBillRow[] = activityBookings
+    .filter((b) => b.activityBooking?.baseFare != null)
+    .map((b) => {
+      const a = b.activityBooking!;
+      const cgst = num(a.cgstAmount);
+      const sgst = num(a.sgstAmount);
+      const igst = num(a.igstAmount);
+      return {
+        id: b.id,
+        publicRef: b.publicRef,
+        pnr: a.bookingReference || b.pnr,
+        date: b.createdAt.toISOString(),
+        customerName: b.customer.name,
+        customerGstin: b.customer.gstin,
+        buyerGstin: a.buyerGstin,
+        invoiceTaxType: a.invoiceTaxType,
+        msmeNumber: a.msmeNumber,
+        productType: "ACTIVITY" as const,
+        segment: a.activityName || "Activities",
+        baseFare: num(a.baseFare),
+        serviceCharge: num(a.serviceCharge),
+        cgst,
+        sgst,
+        igst,
+        totalTax: cgst + sgst + igst,
+        totalAmount: num(b.totalAmount),
+        hsnSac: a.hsnSac || "998554",
+        placeOfSupply: a.placeOfSupply,
+        paymentStatus: b.paymentStatus,
+      };
+    });
+
+  const rows = [...flightRows, ...hotelRows, ...visaRows, ...activityRows].sort(
     (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()
   );
 
@@ -247,7 +298,7 @@ export async function getAccountingBills(params: {
     { count: 0, baseFare: 0, serviceCharge: 0, cgst: 0, sgst: 0, igst: 0, totalTax: 0, totalAmount: 0 }
   );
 
-  const [flightCountBookings, hotelCountBookings, visaCountBookings] = await Promise.all([
+  const [flightCountBookings, hotelCountBookings, visaCountBookings, activityCountBookings] = await Promise.all([
     prisma.booking.findMany({
       where: {
         brandId,
@@ -275,16 +326,27 @@ export async function getAccountingBills(params: {
       },
       select: { visaBooking: { select: { invoiceTaxType: true } } },
     }),
+    prisma.booking.findMany({
+      where: {
+        brandId,
+        productType: "ACTIVITY",
+        activityBooking: { is: { baseFare: { not: null } } },
+        ...dateFilter,
+      },
+      select: { activityBooking: { select: { invoiceTaxType: true } } },
+    }),
   ]);
 
   const b2bCount =
     flightCountBookings.filter((b) => b.flightBooking?.invoiceTaxType === "ITC").length +
     hotelCountBookings.filter((b) => b.hotelBooking?.invoiceTaxType === "ITC").length +
-    visaCountBookings.filter((b) => b.visaBooking?.invoiceTaxType === "ITC").length;
+    visaCountBookings.filter((b) => b.visaBooking?.invoiceTaxType === "ITC").length +
+    activityCountBookings.filter((b) => b.activityBooking?.invoiceTaxType === "ITC").length;
   const b2cCount =
     flightCountBookings.filter((b) => b.flightBooking?.invoiceTaxType === "NON_ITC").length +
     hotelCountBookings.filter((b) => b.hotelBooking?.invoiceTaxType === "NON_ITC").length +
-    visaCountBookings.filter((b) => b.visaBooking?.invoiceTaxType === "NON_ITC").length;
+    visaCountBookings.filter((b) => b.visaBooking?.invoiceTaxType === "NON_ITC").length +
+    activityCountBookings.filter((b) => b.activityBooking?.invoiceTaxType === "NON_ITC").length;
 
   return { rows, summary, b2bCount, b2cCount };
 }
@@ -315,19 +377,30 @@ export function buildTallyXml(
     .map((r) => {
       const vchNo = `${invoicePrefix}-${r.publicRef}`;
       const party = escapeXml(r.customerName);
-      const productLabel = r.productType === "HOTEL" ? "Hotel" : r.productType === "VISA" ? "Visa" : "Flight";
+      const productLabel =
+        r.productType === "HOTEL"
+          ? "Hotel"
+          : r.productType === "VISA"
+            ? "Visa"
+            : r.productType === "ACTIVITY"
+              ? "Activities"
+              : "Flight";
       const serviceLedger =
         r.productType === "HOTEL"
           ? "Service Charges - Hotels"
           : r.productType === "VISA"
             ? "Service Charges - Visa"
-            : "Service Charges - Air Tickets";
+            : r.productType === "ACTIVITY"
+              ? "Service Charges - Activities"
+              : "Service Charges - Air Tickets";
       const fareLedger =
         r.productType === "HOTEL"
           ? "Hotel Charges Reimbursement"
           : r.productType === "VISA"
             ? "Visa Charges Reimbursement"
-            : "Fare Reimbursement";
+            : r.productType === "ACTIVITY"
+              ? "Activity Charges Reimbursement"
+              : "Fare Reimbursement";
       const narration = escapeXml(
         `${productLabel} ${r.segment} Ref ${r.publicRef}${r.pnr ? ` ${r.pnr}` : ""} (${r.invoiceTaxType === "ITC" ? "B2B ITC" : "B2C"})`
       );

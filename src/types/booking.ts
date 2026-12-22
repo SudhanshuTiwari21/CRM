@@ -38,6 +38,12 @@ export interface VisaApplicant {
   nationality?: string;
 }
 
+export interface ActivityTicket {
+  guestName?: string;
+  type: "Adult" | "Child" | "Infant";
+  scanCode?: string;
+}
+
 export type PaxType = "adult" | "child" | "infant";
 export type MealPreference = "veg" | "nonveg" | "none";
 

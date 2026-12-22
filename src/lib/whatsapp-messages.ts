@@ -1,5 +1,5 @@
 import { format } from "date-fns";
-import type { AgencySettings, Booking, Customer, FlightBooking, HotelBooking, BusBooking, VisaBooking } from "@prisma/client";
+import type { ActivityBooking, AgencySettings, Booking, Customer, FlightBooking, HotelBooking, BusBooking, VisaBooking } from "@prisma/client";
 import type { FlightSegment } from "@/types/booking";
 import {
   buildFullRoute,
@@ -139,6 +139,25 @@ export function buildVisaTemplateParams(params: {
   ].map(whatsappTemplateValue);
 }
 
+export function buildActivityTemplateParams(params: {
+  booking: Booking;
+  customer: Customer;
+  activity: ActivityBooking;
+}) {
+  const { booking, customer, activity } = params;
+  const tickets = Array.isArray(activity.tickets) ? activity.tickets.length : 1;
+  return [
+    whatsappTemplateGuestName(customer.name),
+    booking.publicRef,
+    activity.bookingReference || booking.pnr || "Pending",
+    activity.activityName,
+    activity.transferType,
+    templateDate(activity.travelDate),
+    String(tickets || 1),
+    templateAmount(Number(booking.totalAmount)),
+  ].map(whatsappTemplateValue);
+}
+
 export function buildGenericTemplateParams(params: {
   booking: Booking;
   customer: Customer;
@@ -157,6 +176,16 @@ export function buildGenericTemplateParams(params: {
 }
 
 export function formatTemplateLogBody(templateName: string, values: string[], filename?: string) {
+  if (templateName !== "booking_confirmation" && templateName !== "booking_confirmed" && templateName !== "itinerary_voucher") {
+    return [
+      `Template: ${templateName}`,
+      filename ? `Document: ${filename}` : null,
+      ...values.map((value, index) => `{{${index + 1}}}: ${value}`),
+    ]
+      .filter((line) => line !== null)
+      .join("\n");
+  }
+
   const lines = [
     `Template: ${templateName}`,
     filename ? `Document: ${filename}` : null,

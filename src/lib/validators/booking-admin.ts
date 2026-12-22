@@ -5,6 +5,7 @@ import {
   hotelGuestSchema,
   hotelRoomSchema,
   visaApplicantSchema,
+  activityTicketSchema,
   optionalPanSchema,
   phoneSchema,
 } from "@/lib/validators/booking";
@@ -103,7 +104,25 @@ export const adminBookingUpdateSchema = z.object({
   appointmentDate: z.string().optional(),
   stayDuration: z.string().optional(),
   remarks: z.string().optional(),
+  trackingEnabled: z.boolean().optional(),
+  caseStatus: z.string().optional(),
+  trackingNumber: z.string().optional(),
+  trackingUrl: z.string().optional(),
+  trackingNote: z.string().optional(),
   applicants: z.array(visaApplicantSchema).min(1).optional(),
+  activityName: z.string().min(1).optional(),
+  bookingReference: z.string().optional(),
+  guestTitle: z.string().optional(),
+  guestName: z.string().min(1).optional(),
+  travelDate: z.string().optional(),
+  transferType: z.string().optional(),
+  validTill: z.string().optional(),
+  duration: z.string().optional(),
+  timings: z.string().optional(),
+  venueAddress: z.string().optional(),
+  mapsUrl: z.string().optional(),
+  terms: z.string().optional(),
+  tickets: z.array(activityTicketSchema).min(1).optional(),
 }).superRefine((data, ctx) => {
   if (data.paymentStatus === "PAID" && !data.paymentMethod?.trim()) {
     ctx.addIssue({

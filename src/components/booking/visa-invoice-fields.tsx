@@ -13,7 +13,17 @@ import {
 } from "@/lib/gst-calculator";
 import type { WizardForm } from "@/components/booking/offline-booking-wizard";
 
-export function VisaInvoiceFields({ form }: { form: UseFormReturn<WizardForm> }) {
+export function VisaInvoiceFields({
+  form,
+  chargeLabel = "Visa Charges",
+  chargeHint = "Embassy / visa fee reimbursement.",
+  narrationPlaceholder = "e.g. UAE tourist visa — 2 applicants",
+}: {
+  form: UseFormReturn<WizardForm>;
+  chargeLabel?: string;
+  chargeHint?: string;
+  narrationPlaceholder?: string;
+}) {
   const [agencyGstin, setAgencyGstin] = useState<string | null>(null);
   const [agencyStateCode, setAgencyStateCode] = useState<string | null>(null);
 
@@ -78,7 +88,7 @@ export function VisaInvoiceFields({ form }: { form: UseFormReturn<WizardForm> })
         <Label>Total Amount (INR) *</Label>
         <Input {...form.register("totalAmount")} type="number" />
         <p className="text-xs text-muted-foreground">
-          Add agency GSTIN in Settings to enter visa fee, service charge, and GST breakup.
+          Add agency GSTIN in Settings to enter {chargeLabel.toLowerCase()}, service charge, and GST breakup.
         </p>
       </div>
     );
@@ -97,9 +107,9 @@ export function VisaInvoiceFields({ form }: { form: UseFormReturn<WizardForm> })
 
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="space-y-2">
-          <Label>Visa Charges (INR) *</Label>
+          <Label>{chargeLabel} (INR) *</Label>
           <Input {...form.register("baseFare")} type="number" min={0} step="0.01" />
-          <p className="text-xs text-muted-foreground">Embassy / visa fee reimbursement.</p>
+          <p className="text-xs text-muted-foreground">{chargeHint}</p>
         </div>
         <div className="space-y-2">
           <Label>Service Charge (INR) *</Label>
@@ -143,7 +153,7 @@ export function VisaInvoiceFields({ form }: { form: UseFormReturn<WizardForm> })
       </div>
 
       <div className="rounded-lg border bg-muted/30 p-4 text-sm space-y-1">
-        <p>Visa Charges: {formatInr(baseFare)}</p>
+        <p>{chargeLabel}: {formatInr(baseFare)}</p>
         <p>Service Charge: {formatInr(serviceCharge)}</p>
         {tax.igstAmount > 0 ? (
           <p>
@@ -168,7 +178,7 @@ export function VisaInvoiceFields({ form }: { form: UseFormReturn<WizardForm> })
         <Textarea
           {...form.register("invoiceNarration")}
           rows={3}
-          placeholder="e.g. UAE tourist visa — 2 applicants"
+          placeholder={narrationPlaceholder}
           className="border-amber-200 bg-white dark:bg-background"
         />
       </div>

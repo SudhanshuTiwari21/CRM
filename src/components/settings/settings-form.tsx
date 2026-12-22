@@ -34,6 +34,7 @@ interface SettingsData {
     tan?: string | null;
     phone?: string | null;
     email?: string | null;
+    supportEmail?: string | null;
     invoicePrefix: string;
     bankName?: string | null;
     bankAccount?: string | null;
@@ -122,9 +123,9 @@ export function SettingsForm() {
     }
   }
 
-  function emailChanged(next: { email?: string | null; smtpUser?: string | null; smtpFrom?: string | null }) {
+  function emailChanged(next: { email?: string | null; smtpUser?: string | null; smtpFrom?: string | null; supportEmail?: string | null }) {
     if (!savedAgency) return false;
-    return (["email", "smtpUser", "smtpFrom"] as const).some(
+    return (["email", "smtpUser", "smtpFrom", "supportEmail"] as const).some(
       (field) => String(next[field] ?? "").trim() !== String(savedAgency[field] ?? "").trim()
     );
   }
@@ -280,13 +281,18 @@ export function SettingsForm() {
                 </div>
               </div>
             </div>
-            {(["companyName", "address", "city", "state", "pincode", "gstin", "pan", "tan", "phone", "email", "invoicePrefix"] as const).map((field) => (
+            {(["companyName", "address", "city", "state", "pincode", "gstin", "pan", "tan", "phone", "email", "supportEmail", "invoicePrefix"] as const).map((field) => (
               <div key={field} className="space-y-2">
-                <Label className="capitalize">{field.replace(/([A-Z])/g, " $1")}</Label>
+                <Label className="capitalize">{field === "supportEmail" ? "Support email" : field.replace(/([A-Z])/g, " $1")}</Label>
                 <Input
                   value={agency[field] || ""}
                   onChange={(e) => setAgency({ ...agency, [field]: e.target.value })}
                 />
+                {field === "supportEmail" && (
+                  <p className="text-xs text-muted-foreground">
+                    Customer emails to this address create support tickets. Leave blank to use the agency email. Changing this address requires 2FA.
+                  </p>
+                )}
               </div>
             ))}
             <div className="sm:col-span-2">

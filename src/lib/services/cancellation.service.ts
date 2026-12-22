@@ -6,6 +6,7 @@ import {
   resolveCancellationCategory,
 } from "@/lib/cancellation-category";
 import { logActivity } from "./activity.service";
+import { sendCancellationWhatsApp } from "./whatsapp-notify.service";
 import { cancelFlightWatchesForBooking } from "./flight-watch.service";
 import { createCreditNote } from "./credit-note.service";
 import { recordCreditTransaction } from "./credit.service";
@@ -108,6 +109,12 @@ export async function cancelBooking(bookingId: string, input: BookingCancelInput
 
   await cancelFlightWatchesForBooking(bookingId);
 
+  try {
+    await sendCancellationWhatsApp(bookingId);
+  } catch (error) {
+    console.error("Cancellation WhatsApp failed", booking.publicRef, error);
+  }
+
   await logActivity({
     bookingId,
     userId,
@@ -137,7 +144,8 @@ export async function listCancellations(params: {
   const where: Prisma.BookingCancellationWhereInput = {};
   if (params.category) where.category = params.category;
 
-  const bookingWhere: Prisma.BookingWhereInput = { status: "CANCELLED" };
+  const { getActiveDbBrand } = await import("@/lib/brand-context");
+  const bookingWhere: Prisma.BookingWhereInput = { status: "CANCELLED", brandId: await getActiveDbBrand() };
   if (params.productType) bookingWhere.productType = params.productType;
   if (params.search) {
     bookingWhere.OR = [

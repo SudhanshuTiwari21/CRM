@@ -28,6 +28,7 @@ import {
   PlaneTakeoff,
   Globe2,
   Gavel,
+  LifeBuoy,
   type LucideIcon,
 } from "lucide-react";
 import { signOut, useSession } from "next-auth/react";
@@ -79,6 +80,7 @@ const navSections: NavSection[] = [
     label: "CRM",
     items: [
       { href: "/customers", label: "Customers", icon: Users },
+      { href: "/support", label: "Support", icon: LifeBuoy },
       { href: "/leads", label: "Leads", icon: Target },
       { href: "/activities", label: "Activities", icon: Compass },
       { href: "/dmcs", label: "DMCs", icon: Globe2 },

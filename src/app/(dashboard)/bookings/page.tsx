@@ -13,7 +13,7 @@ export default function BookingsPage() {
     <div>
       <Header
         title="Bookings"
-        description="Manage all flight, hotel, bus, and visa bookings"
+        description="Manage all flight, hotel, bus, visa, and activity bookings"
         actions={
           <PermissionGate module="bookings" action="create">
             <Button asChild>

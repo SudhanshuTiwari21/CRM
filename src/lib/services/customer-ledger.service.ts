@@ -99,11 +99,13 @@ function bookingBuyerGstin(booking: {
   flightBooking?: { buyerGstin?: string | null } | null;
   hotelBooking?: { buyerGstin?: string | null } | null;
   visaBooking?: { buyerGstin?: string | null } | null;
+  activityBooking?: { buyerGstin?: string | null } | null;
 }) {
   return (
     normalizeGstin(booking.flightBooking?.buyerGstin) ||
     normalizeGstin(booking.hotelBooking?.buyerGstin) ||
-    normalizeGstin(booking.visaBooking?.buyerGstin)
+    normalizeGstin(booking.visaBooking?.buyerGstin) ||
+    normalizeGstin(booking.activityBooking?.buyerGstin)
   );
 }
 
@@ -202,6 +204,7 @@ export async function getCustomerLedger(params: {
       hotelBooking: true,
       busBooking: true,
       visaBooking: true,
+      activityBooking: true,
       payments: { where: { status: "PAID" }, orderBy: { paidAt: "asc" } },
     },
     orderBy: { createdAt: "asc" },
@@ -237,6 +240,7 @@ export async function getCustomerLedger(params: {
             flightBooking: { select: { buyerGstin: true } },
             hotelBooking: { select: { buyerGstin: true } },
             visaBooking: { select: { buyerGstin: true } },
+            activityBooking: { select: { buyerGstin: true } },
           },
         },
       },
@@ -262,7 +266,8 @@ export async function getCustomerLedger(params: {
         booking.flightBooking,
         booking.hotelBooking,
         booking.busBooking,
-        booking.visaBooking
+        booking.visaBooking,
+        booking.activityBooking
       ),
       voucherTypeLines: ["SALES", accountLabel.toUpperCase()],
       voucherNo,

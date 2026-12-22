@@ -18,7 +18,7 @@ import {
 import { CHANNEL_LABELS, PRODUCT_LABELS, BOOKING_STATUS_LABELS } from "@/lib/constants";
 import type { BookingChannel, ProductType, BookingStatus } from "@prisma/client";
 import { formatCurrency } from "@/lib/utils";
-import { Plane, Building2, Bus, Radio, Stamp } from "lucide-react";
+import { Plane, Building2, Bus, Radio, Stamp, Ticket } from "lucide-react";
 
 const CHANNEL_COLORS: Record<string, string> = {
   LIVE_API: "#3b82f6",
@@ -31,6 +31,7 @@ const PRODUCT_COLORS: Record<string, string> = {
   HOTEL: "#059669",
   BUS: "#d97706",
   VISA: "#7c3aed",
+  ACTIVITY: "#0f766e",
 };
 
 const STATUS_COLORS: Record<string, string> = {
@@ -120,7 +121,15 @@ export function DashboardCharts({
     value: p.value,
     fill: PRODUCT_COLORS[p.name] || "#64748b",
     icon:
-      p.name === "FLIGHT" ? Plane : p.name === "HOTEL" ? Building2 : p.name === "VISA" ? Stamp : Bus,
+      p.name === "FLIGHT"
+        ? Plane
+        : p.name === "HOTEL"
+          ? Building2
+          : p.name === "VISA"
+            ? Stamp
+            : p.name === "ACTIVITY"
+              ? Ticket
+              : Bus,
   }));
 
   const statusData = byStatus

@@ -4,9 +4,11 @@ import { allocatePublicRef } from "@/lib/booking-ref";
 import { logActivity } from "./activity.service";
 import { generateBookingDocuments } from "./document.service";
 import { sendBookingNotifications } from "./notification.service";
+import { sendVisaCaseUpdateWhatsApp } from "./whatsapp-notify.service";
 import { notifyHotelExtraServices } from "./hotel-extra-services-notify.service";
 import { flightFieldsWithDeparture, maybeSendImmediateCheckInAssistanceAlert } from "./checkin-assistance.service";
 import { attachFlightTracking } from "./flight-watch.service";
+import { visaTrackingCreateData } from "@/lib/visa-tracking";
 import { getFlightProvider } from "./provider/flight-provider";
 import { upsertHotelProfile } from "./hotel.service";
 import { canonicalizeAirlineName, upsertAirlineProfile } from "./airline.service";
@@ -32,6 +34,7 @@ import type {
   offlineFlightBookingSchema,
   offlineHotelBookingSchema,
   offlineVisaBookingSchema,
+  offlineActivityBookingSchema,
   webhookLiveBookingSchema,
 } from "@/lib/validators/booking";
 import { differenceInDays } from "date-fns";
@@ -41,6 +44,7 @@ import {
   FLIGHT_SERVICE_HSN,
   HOTEL_SERVICE_HSN,
   VISA_SERVICE_HSN,
+  ACTIVITY_SERVICE_HSN,
   getStateCodeFromGstin,
 } from "@/lib/gst-calculator";
 import type { FlightPassenger } from "@/types/booking";
@@ -50,6 +54,7 @@ type OfflineBookingInput = z.infer<typeof offlineBookingSchema>;
 type OfflineFlightBookingInput = z.infer<typeof offlineFlightBookingSchema>;
 type OfflineHotelBookingInput = z.infer<typeof offlineHotelBookingSchema>;
 type OfflineVisaBookingInput = z.infer<typeof offlineVisaBookingSchema>;
+type OfflineActivityBookingInput = z.infer<typeof offlineActivityBookingSchema>;
 type WebhookBookingInput = z.infer<typeof webhookLiveBookingSchema>;
 
 async function resolveBookingCustomer(input: {
@@ -192,6 +197,18 @@ function validateVisaInvoice(input: OfflineVisaBookingInput, agencyHasGst: boole
   }
 }
 
+function validateActivityInvoice(input: OfflineActivityBookingInput, agencyHasGst: boolean) {
+  if (agencyHasGst && input.baseFare + input.serviceCharge <= 0) {
+    throw new Error("Enter activity charges and/or service charge");
+  }
+  if (!agencyHasGst && input.totalAmount <= 0) {
+    throw new Error("Total amount must be greater than 0");
+  }
+  if (!input.tickets?.length) {
+    throw new Error("At least one activity ticket is required");
+  }
+}
+
 function optionalDate(value?: string | null) {
   const trimmed = value?.trim();
   if (!trimmed) return null;
@@ -240,6 +257,57 @@ function buildVisaTaxData(
       invoiceNarration: input.invoiceNarration || null,
       msmeNumber: input.msmeNumber || null,
       hsnSac: VISA_SERVICE_HSN,
+      cgstRate: tax.cgstRate,
+      sgstRate: tax.sgstRate,
+      igstRate: tax.igstRate,
+      cgstAmount: tax.cgstAmount,
+      sgstAmount: tax.sgstAmount,
+      igstAmount: tax.igstAmount,
+    },
+  };
+}
+
+function buildActivityTaxData(
+  input: OfflineActivityBookingInput,
+  agencyStateCode: string | null,
+  customerContact: { gstin?: string | null; state?: string | null }
+) {
+  const buyerGstin =
+    (input.buyerGstin || customerContact.gstin || "").toUpperCase() || null;
+
+  const serviceChargeGstMode = input.serviceChargeGstMode === "INCLUSIVE" ? "INCLUSIVE" : "EXTRA";
+  const tax = calculateFlightGst({
+    serviceCharge: input.serviceCharge,
+    serviceChargeGstMode,
+    agencyStateCode,
+    buyerGstin,
+    buyerState: customerContact.state,
+    invoiceTaxType: input.invoiceTaxType,
+  });
+
+  const discountAmount = input.discountAmount || 0;
+  const totalAmount = calculateFlightInvoiceTotal(
+    input.baseFare,
+    input.serviceCharge,
+    tax,
+    discountAmount
+  );
+
+  return {
+    totalAmount,
+    taxFields: {
+      baseFare: input.baseFare,
+      serviceCharge: input.serviceCharge,
+      serviceChargeGstMode,
+      discountAmount: discountAmount || null,
+      invoiceTaxType: input.invoiceTaxType,
+      buyerGstin,
+      buyerState: tax.buyerState,
+      buyerStateCode: tax.buyerStateCode,
+      placeOfSupply: tax.placeOfSupply,
+      invoiceNarration: input.invoiceNarration || null,
+      msmeNumber: input.msmeNumber || null,
+      hsnSac: ACTIVITY_SERVICE_HSN,
       cgstRate: tax.cgstRate,
       sgstRate: tax.sgstRate,
       igstRate: tax.igstRate,
@@ -636,12 +704,72 @@ export async function createOfflineBooking(input: OfflineBookingInput, userId?: 
               appointmentDate: optionalDate(visaInput.appointmentDate),
               stayDuration: visaInput.stayDuration?.trim() || null,
               remarks: visaInput.remarks?.trim() || null,
+              ...visaTrackingCreateData(visaInput),
               applicants: visaInput.applicants as unknown as Prisma.InputJsonValue,
               ...taxFields,
             },
           },
         },
         include: { customer: true, visaBooking: true },
+      });
+    } else if (input.productType === "ACTIVITY") {
+      const agency = await getAgencySettings();
+      const agencyStateCode = getStateCodeFromGstin(agency?.gstin);
+      const agencyHasGst = Boolean(agency?.gstin?.trim());
+      const activityInput = input as OfflineActivityBookingInput;
+      validateActivityInvoice(activityInput, agencyHasGst);
+
+      let totalAmount = activityInput.totalAmount;
+      let taxFields: Record<string, unknown> = {
+        invoiceTaxType: activityInput.invoiceTaxType || "NON_ITC",
+        buyerGstin: (activityInput.buyerGstin || "").toUpperCase() || null,
+        invoiceNarration: activityInput.invoiceNarration || null,
+        msmeNumber: activityInput.msmeNumber || null,
+        hsnSac: ACTIVITY_SERVICE_HSN,
+        baseFare: activityInput.baseFare,
+        serviceCharge: activityInput.serviceCharge,
+        serviceChargeGstMode: activityInput.serviceChargeGstMode === "INCLUSIVE" ? "INCLUSIVE" : "EXTRA",
+        discountAmount: activityInput.discountAmount || null,
+      };
+
+      if (agencyHasGst) {
+        const built = buildActivityTaxData(activityInput, agencyStateCode, {
+          gstin: input.customer?.gstin ?? customer.gstin,
+          state: input.customer?.state ?? customer.state,
+        });
+        totalAmount = built.totalAmount;
+        taxFields = built.taxFields;
+      }
+
+      const travelDate = optionalDate(activityInput.travelDate);
+      if (!travelDate) throw new Error("Travel date is required");
+
+      created = await tx.booking.create({
+        data: {
+          ...baseData,
+          totalAmount,
+          pnr: activityInput.bookingReference?.trim() || null,
+          supplierRef: activityInput.bookingReference?.trim() || null,
+          activityBooking: {
+            create: {
+              activityName: activityInput.activityName.trim(),
+              bookingReference: activityInput.bookingReference?.trim() || null,
+              guestTitle: activityInput.guestTitle?.trim() || "Mr",
+              guestName: activityInput.guestName.trim(),
+              travelDate,
+              transferType: activityInput.transferType.trim() || "Without Transfers",
+              validTill: optionalDate(activityInput.validTill),
+              duration: activityInput.duration?.trim() || null,
+              timings: activityInput.timings?.trim() || null,
+              venueAddress: activityInput.venueAddress?.trim() || null,
+              mapsUrl: activityInput.mapsUrl?.trim() || null,
+              terms: activityInput.terms?.trim() || null,
+              tickets: activityInput.tickets as unknown as Prisma.InputJsonValue,
+              ...taxFields,
+            },
+          },
+        },
+        include: { customer: true, activityBooking: true },
       });
     } else {
       created = await tx.booking.create({
@@ -679,24 +807,31 @@ export async function createOfflineBooking(input: OfflineBookingInput, userId?: 
     });
   }
 
-  if (input.productType === "VISA") {
+  if (input.productType === "VISA" || input.productType === "ACTIVITY") {
     const documents = await generateBookingDocuments(booking.id, userId);
     await sendBookingNotifications(booking.id, "booking_confirmed", {
       documentPaths: documents.map((doc) => doc.storagePath),
       userId,
     });
+    if (input.productType === "VISA" && (input as OfflineVisaBookingInput).trackingEnabled) {
+      try {
+        await sendVisaCaseUpdateWhatsApp(booking.id);
+      } catch (error) {
+        console.error("Visa case WhatsApp failed", booking.publicRef, error);
+      }
+    }
     await prisma.booking.update({
       where: { id: booking.id },
       data: { status: "TICKET_SENT" },
     });
-    const visaBooking = await prisma.booking.findUniqueOrThrow({
+    const confirmedBooking = await prisma.booking.findUniqueOrThrow({
       where: { id: booking.id },
-      include: { customer: true, visaBooking: true },
+      include: { customer: true, visaBooking: true, activityBooking: true },
     });
 
     try {
       await logActivity({
-        bookingId: visaBooking.id,
+        bookingId: confirmedBooking.id,
         userId: userId && userId !== "bypass" ? userId : undefined,
         action: "BOOKING_CREATED",
         details: { channel: "OFFLINE", productType: input.productType },
@@ -705,7 +840,7 @@ export async function createOfflineBooking(input: OfflineBookingInput, userId?: 
       // Non-critical.
     }
 
-    return visaBooking;
+    return confirmedBooking;
   }
 
   if (input.productType === "HOTEL") {

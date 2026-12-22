@@ -301,10 +301,10 @@ export async function verifyChallengeOtp(challengeId: string, purpose: Challenge
   return challenge;
 }
 
-export const EMAIL_SETTINGS_FIELDS = ["email", "smtpUser", "smtpFrom"] as const;
+export const EMAIL_SETTINGS_FIELDS = ["email", "smtpUser", "smtpFrom", "supportEmail"] as const;
 
 export function settingsEmailChanged(
-  current: { email?: string | null; smtpUser?: string | null; smtpFrom?: string | null } | null,
+  current: { email?: string | null; smtpUser?: string | null; smtpFrom?: string | null; supportEmail?: string | null } | null,
   next: Record<string, unknown>
 ) {
   const emailChanged = EMAIL_SETTINGS_FIELDS.some((field) => {

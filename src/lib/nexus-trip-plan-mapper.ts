@@ -68,7 +68,9 @@ export function mapNexusToTripPlanPayload(params: {
       sortOrder: sortOrder++,
       serviceType: "HOTEL",
       title: hotel.hotelName.trim() || `Stay in ${hotel.city}`,
-      description: [hotel.stayType, hotel.description].filter(Boolean).join(" — ") || null,
+      description: [hotel.stayType, hotel.starRating ? `${hotel.starRating} star` : "", hotel.description]
+        .filter(Boolean)
+        .join(" — ") || null,
       location: hotel.city || null,
       quantity: 1,
       costPrice: hotel.costPrice || 0,
@@ -79,6 +81,7 @@ export function mapNexusToTripPlanPayload(params: {
         nexusType: "hotel",
         id: hotel.id,
         stayType: hotel.stayType,
+        starRating: hotel.starRating || "",
         city: hotel.city,
       },
     });
@@ -87,20 +90,28 @@ export function mapNexusToTripPlanPayload(params: {
   for (const transfer of itinerary.transfers) {
     if (!transfer.title.trim()) continue;
     const cityDays = buildCityDayMap(itinerary.destinations);
-    const dayNumber = cityDays.find((d) => d.city === transfer.city)?.dayNumber || 1;
+    const dayNumber =
+      transfer.dayNumber || cityDays.find((d) => d.city === transfer.city)?.dayNumber || 1;
     items.push({
       dayNumber,
       sortOrder: sortOrder++,
       serviceType: "TRANSFER",
       title: transfer.title.trim(),
-      description: transfer.details || null,
+      description: [transfer.details, transfer.badge, transfer.bags].filter(Boolean).join(" · ") || null,
       location: transfer.city || null,
       quantity: 1,
       costPrice: transfer.costPrice || 0,
       markupType: "FIXED",
       markupValue: Math.max(0, (transfer.sellPrice || 0) - (transfer.costPrice || 0)),
       sellPrice: transfer.sellPrice || transfer.costPrice || 0,
-      metadata: { nexusType: "transfer", id: transfer.id, city: transfer.city },
+      metadata: {
+        nexusType: "transfer",
+        id: transfer.id,
+        city: transfer.city,
+        dayNumber,
+        badge: transfer.badge || "",
+        bags: transfer.bags || "",
+      },
     });
   }
 

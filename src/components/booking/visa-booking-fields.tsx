@@ -18,6 +18,8 @@ import {
   VISA_PROCESSING_OPTIONS,
   VISA_TYPE_OPTIONS,
 } from "@/lib/constants";
+import { VISA_CASE_STATUS_OPTIONS } from "@/lib/visa-tracking";
+import { FormSettingToggle } from "@/components/booking/edit-form-section";
 import type { WizardForm } from "@/components/booking/offline-booking-wizard";
 
 interface VisaBookingFieldsProps {
@@ -167,6 +169,52 @@ export function VisaBookingFields({
             </div>
           </div>
         ))}
+      </div>
+
+      <div className="space-y-3 sm:col-span-2">
+        <FormSettingToggle
+          label="Track this visa case"
+          description="Optional. Record the application stage, tracking number, and status updates."
+          checked={Boolean(form.watch("trackingEnabled"))}
+          onCheckedChange={(checked) => form.setValue("trackingEnabled", checked, { shouldDirty: true })}
+        />
+        {form.watch("trackingEnabled") ? (
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-2">
+              <Label>Case status</Label>
+              <Select
+                value={form.watch("caseStatus") || "DOCUMENTS_PENDING"}
+                onValueChange={(v) => form.setValue("caseStatus", v, { shouldDirty: true })}
+              >
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {VISA_CASE_STATUS_OPTIONS.map((option) => (
+                    <SelectItem key={option.value} value={option.value}>
+                      {option.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-2">
+              <Label>Tracking number</Label>
+              <Input {...form.register("trackingNumber")} placeholder="Embassy or VAC tracking no." />
+            </div>
+            <div className="space-y-2 sm:col-span-2">
+              <Label>Tracking link</Label>
+              <Input {...form.register("trackingUrl")} placeholder="https://" />
+              {form.formState.errors.trackingUrl?.message ? (
+                <p className="text-xs text-destructive">{String(form.formState.errors.trackingUrl.message)}</p>
+              ) : null}
+            </div>
+            <div className="space-y-2 sm:col-span-2">
+              <Label>Tracking note</Label>
+              <Textarea {...form.register("trackingNote")} rows={2} placeholder="Documents received, appointment booked..." />
+            </div>
+          </div>
+        ) : null}
       </div>
 
       <div className="space-y-2 sm:col-span-2">

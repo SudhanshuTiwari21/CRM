@@ -106,7 +106,7 @@ export function CancelBookingDialog({
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Cancellation failed");
 
-      toast.success(`${publicRef} cancelled`);
+      toast.success(`${publicRef} added to the cancellation queue`);
       setOpen(false);
       router.refresh();
     } catch (error) {
@@ -123,15 +123,15 @@ export function CancelBookingDialog({
       <DialogTrigger asChild>
         <Button variant="outline" size="sm" className="border-amber-300 text-amber-800 hover:bg-amber-50 dark:border-amber-700 dark:text-amber-200 dark:hover:bg-amber-950/30">
           <Ban className="mr-2 h-4 w-4" />
-          Cancel Booking
+          Request cancellation
         </Button>
       </DialogTrigger>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>Cancel {publicRef}</DialogTitle>
+          <DialogTitle>Request cancellation for {publicRef}</DialogTitle>
           <DialogDescription>
-            Record cancellation details. Booking status will be set to Cancelled. Original booking
-            and invoice serial are preserved for GST compliance.
+            This adds the booking to the cancellation queue. Refund amounts can be filled now or later.
+            The customer is notified at each refund stage. The booking is cancelled when the request moves past the first stage.
           </DialogDescription>
         </DialogHeader>
 
@@ -273,7 +273,7 @@ export function CancelBookingDialog({
             disabled={loading || !reason.trim()}
           >
             {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-            Confirm cancellation
+            Add to cancellation queue
           </Button>
         </div>
       </DialogContent>

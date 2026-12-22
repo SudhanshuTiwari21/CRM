@@ -17,6 +17,10 @@ import { getBookingCustomerContact } from "@/lib/cash-customer";
 import type { FlightPassenger, FlightSegment } from "@/types/booking";
 import type { CreateFlightWatchInput } from "@/lib/validators/flight-watch";
 import { sendFlightWatchUpdateEmail } from "@/lib/services/flight-watch-email.service";
+import {
+  isFlightDelayWhatsAppEvent,
+  sendFlightDelayWhatsApp,
+} from "@/lib/services/whatsapp-notify.service";
 
 export const FLIGHT_TRACKER_DISABLED_MESSAGE =
   "Flight tracker API key is not configured, so flight tracking for this booking is disabled.";
@@ -488,6 +492,14 @@ export async function handleFlightWatchWebhookEvent(event: WebhookEvent) {
     const result = await sendFlightWatchUpdateEmail(booking, event);
     emailSent = result.success;
     emailError = result.success ? null : result.error || "Email failed";
+  }
+
+  if (isFlightDelayWhatsAppEvent(event)) {
+    try {
+      await sendFlightDelayWhatsApp(booking, event);
+    } catch (error) {
+      console.error("Flight delay WhatsApp failed", booking.publicRef, error);
+    }
   }
 
   const eventLog = await prisma.flightWatchEvent.create({

@@ -5,6 +5,8 @@ export const FLIGHT_SERVICE_HSN = "998551";
 export const HOTEL_SERVICE_HSN = "998552";
 /** Visa processing / travel arrangement services */
 export const VISA_SERVICE_HSN = "998559";
+/** Tour operator / attraction and activity booking services */
+export const ACTIVITY_SERVICE_HSN = "998554";
 export const FLIGHT_GST_RATE = 18;
 export const INTRA_STATE_SPLIT_RATE = 9;
 

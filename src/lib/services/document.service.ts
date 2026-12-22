@@ -6,9 +6,10 @@ import { FlightTicketPDF } from "@/templates/pdf/flight-ticket";
 import { HotelVoucherPDF } from "@/templates/pdf/hotel-voucher";
 import { BusTicketPDF } from "@/templates/pdf/bus-ticket";
 import { VisaVoucherPDF } from "@/templates/pdf/visa-voucher";
+import { ActivityVoucherPDF } from "@/templates/pdf/activity-voucher";
 import { InvoicePDF } from "@/templates/pdf/invoice";
 import type { DocumentType } from "@prisma/client";
-import type { FlightPassenger, FlightSegment, HotelGuest, BusPassenger, VisaApplicant } from "@/types/booking";
+import type { FlightPassenger, FlightSegment, HotelGuest, BusPassenger, VisaApplicant, ActivityTicket } from "@/types/booking";
 import { logActivity } from "./activity.service";
 import { getBookingCustomerContact } from "@/lib/cash-customer";
 import { getPdfLogoDataUri } from "@/lib/pdf-logo";
@@ -112,6 +113,7 @@ export async function generateBookingDocuments(bookingId: string, userId?: strin
       hotelBooking: true,
       busBooking: true,
       visaBooking: true,
+      activityBooking: true,
       payments: true,
     },
   });
@@ -206,6 +208,23 @@ export async function generateBookingDocuments(bookingId: string, userId?: strin
     documents.push({ type: "VOUCHER", fileName: voucherFileName, storagePath: voucherPath });
   }
 
+  if (booking.productType === "ACTIVITY" && booking.activityBooking) {
+    const tickets = booking.activityBooking.tickets as unknown as ActivityTicket[];
+    const voucherBuffer = await renderToBuffer(
+      ActivityVoucherPDF({
+        agency,
+        booking,
+        activity: booking.activityBooking,
+        tickets,
+        logoSrc,
+      })
+    );
+    const voucherFileName = brandedPdfName(booking.publicRef, "activity-voucher", brandId);
+    const voucherPath = path.join(storageDir, voucherFileName);
+    await fs.writeFile(voucherPath, voucherBuffer);
+    documents.push({ type: "VOUCHER", fileName: voucherFileName, storagePath: voucherPath });
+  }
+
   if (booking.productType === "BUS" && booking.busBooking) {
     const ticketBuffer = await renderToBuffer(
       BusTicketPDF({
@@ -231,6 +250,7 @@ export async function generateBookingDocuments(bookingId: string, userId?: strin
       flight: booking.flightBooking,
       hotel: booking.hotelBooking,
       visa: booking.visaBooking,
+      activity: booking.activityBooking,
       segments: booking.flightBooking
         ? (booking.flightBooking.segments as unknown as FlightSegment[])
         : undefined,

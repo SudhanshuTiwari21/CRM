@@ -19,6 +19,7 @@ import {
   buildGenericTemplateParams,
   buildHotelTemplateParams,
   buildVisaTemplateParams,
+  buildActivityTemplateParams,
 } from "@/lib/whatsapp-messages";
 
 async function sendBookingEmail(
@@ -171,6 +172,7 @@ export async function sendBookingWhatsApp(
       hotelBooking: true,
       busBooking: true,
       visaBooking: true,
+      activityBooking: true,
     },
   });
   const agency = await getAgencySettings();
@@ -215,6 +217,12 @@ export async function sendBookingWhatsApp(
       booking,
       customer: customerForMsg,
       visa: booking.visaBooking,
+    });
+  } else if (booking.productType === "ACTIVITY" && booking.activityBooking) {
+    bodyParams = buildActivityTemplateParams({
+      booking,
+      customer: customerForMsg,
+      activity: booking.activityBooking,
     });
   } else {
     bodyParams = buildGenericTemplateParams({

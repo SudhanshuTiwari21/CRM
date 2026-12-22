@@ -1,7 +1,7 @@
 import React from "react";
 import { Document, Page, Text, View, StyleSheet } from "@react-pdf/renderer";
-import type { AgencySettings, Booking, Customer, FlightBooking, HotelBooking, Payment, VisaBooking } from "@prisma/client";
-import type { FlightPassenger, FlightSegment } from "@/types/booking";
+import type { ActivityBooking, AgencySettings, Booking, Customer, FlightBooking, HotelBooking, Payment, VisaBooking } from "@prisma/client";
+import type { ActivityTicket, FlightPassenger, FlightSegment } from "@/types/booking";
 import { format } from "date-fns";
 import { extractPanFromGstin } from "@/lib/gstin-lookup";
 import { getStateCodeFromGstin, serviceChargeTaxableValue } from "@/lib/gst-calculator";
@@ -117,6 +117,7 @@ interface Props {
   flight?: FlightBooking | null;
   hotel?: HotelBooking | null;
   visa?: VisaBooking | null;
+  activity?: ActivityBooking | null;
   segments?: FlightSegment[];
   passengers?: FlightPassenger[];
   logoSrc?: string | null;
@@ -130,6 +131,7 @@ export function InvoicePDF({
   flight,
   hotel,
   visa,
+  activity,
   segments = [],
   passengers = [],
   logoSrc,
@@ -145,9 +147,14 @@ export function InvoicePDF({
         ? hotel
         : visa?.baseFare != null
           ? visa
-          : null;
+          : activity?.baseFare != null
+            ? activity
+            : null;
   const isHotelInvoice = Boolean(hotel && !flight?.baseFare && hotel.baseFare != null);
   const isVisaInvoice = Boolean(visa && !flight?.baseFare && !hotel?.baseFare && visa.baseFare != null);
+  const isActivityInvoice = Boolean(
+    activity && !flight?.baseFare && !hotel?.baseFare && !visa?.baseFare && activity.baseFare != null
+  );
   const isB2B = taxSource?.invoiceTaxType === "ITC";
   const hasGstInvoice = Boolean(
     agency.gstin?.trim() && taxSource?.baseFare != null && taxSource?.serviceCharge != null
@@ -201,6 +208,7 @@ export function InvoicePDF({
     hotel?.confirmationNo ? `Confirmation: ${hotel.confirmationNo}` : null,
     visa?.applicationRef ? `Application: ${visa.applicationRef}` : null,
     visa?.visaNumber ? `Visa: ${visa.visaNumber}` : null,
+    activity?.bookingReference ? `Booking Reference: ${activity.bookingReference}` : null,
   ]
     .filter(Boolean)
     .join(" | ");
@@ -209,7 +217,9 @@ export function InvoicePDF({
   const buyerState = taxSource?.buyerState || customer.state;
   const placeOfSupply = taxSource?.placeOfSupply || buyerState || agency.state;
   const msmeNumber = taxSource?.msmeNumber || (agency.msmeRegistered ? agency.msmeNumber : null);
-  const hsnSac = taxSource?.hsnSac || (isHotelInvoice ? "998552" : isVisaInvoice ? "998559" : "998551");
+  const hsnSac =
+    taxSource?.hsnSac ||
+    (isHotelInvoice ? "998552" : isVisaInvoice ? "998559" : isActivityInvoice ? "998554" : "998551");
   const allFareLines = flight ? buildBaseFareLines(passengers, baseFare) : [];
   const combinePassengers = Boolean(flight?.combineInvoicePassengers);
   const combinedFareLine = flight && combinePassengers
@@ -226,12 +236,15 @@ export function InvoicePDF({
       ? `${hotel.propertyName} (Hotel Charges Reimbursement)`
       : visa
         ? `${visa.destinationCountry} ${visa.visaType} Visa (Visa Charges Reimbursement)`
-        : `${booking.productType} Booking`;
+        : activity
+          ? `${activity.activityName} (Activity Charges Reimbursement)`
+          : `${booking.productType} Booking`;
 
   const showPassengerName = Boolean(flight?.showPassengerName);
   const showTravelDate = Boolean(flight?.showTravelDate);
   const showJourneyTiming = Boolean(flight?.showJourneyTiming);
-  const invoiceNarration = flight?.invoiceNarration || hotel?.invoiceNarration || visa?.invoiceNarration || null;
+  const invoiceNarration =
+    flight?.invoiceNarration || hotel?.invoiceNarration || visa?.invoiceNarration || activity?.invoiceNarration || null;
 
   function buildLegDetailLines(legSegments: FlightSegment[], pnrLabel: string, pnrValue: string) {
     if (!flight) return [] as string[];
@@ -297,7 +310,29 @@ export function InvoicePDF({
             visa.nationality ? `Nationality: ${visa.nationality}` : null,
             visa.stayDuration ? `Stay: ${visa.stayDuration}` : null,
           ].filter(Boolean) as string[])
-        : [];
+        : activity
+          ? ([
+              pnrLine,
+              `Activity: ${activity.activityName}`,
+              `Guest: ${[activity.guestTitle, activity.guestName].filter(Boolean).join(" ")}`,
+              `Travel Date: ${format(activity.travelDate, "dd/MM/yyyy")}`,
+              `Transfer: ${activity.transferType}`,
+              activity.validTill ? `Valid Till: ${format(activity.validTill, "dd/MM/yyyy")}` : null,
+              activity.duration ? `Duration: ${activity.duration}` : null,
+              activity.timings ? `Timings: ${activity.timings}` : null,
+              (() => {
+                const tickets = Array.isArray(activity.tickets)
+                  ? (activity.tickets as unknown as ActivityTicket[])
+                  : [];
+                if (!tickets.length) return null;
+                return `Tickets: ${tickets
+                  .map((ticket) =>
+                    [ticket.type, ticket.guestName, ticket.scanCode].filter(Boolean).join(" · ")
+                  )
+                  .join("; ")}`;
+              })(),
+            ].filter(Boolean) as string[])
+          : [];
 
   type InvoiceFareRow = {
     key: string;
@@ -505,7 +540,7 @@ export function InvoicePDF({
                     <Text style={[styles.td, col.gst, styles.right]}>-</Text>
                     <Text style={[styles.td, col.qty, styles.right]}>1</Text>
                     <Text style={[styles.td, col.rate, styles.right]}>{inr(baseFare)}</Text>
-                    <Text style={[styles.td, col.per]}>{isVisaInvoice ? "Visa" : "Stay"}</Text>
+                    <Text style={[styles.td, col.per]}>{isVisaInvoice ? "Visa" : isActivityInvoice ? "Activity" : "Stay"}</Text>
                     <Text style={[styles.td, col.other, styles.right]}>{inr(0)}</Text>
                     <Text style={[styles.td, col.amt, styles.right]}>{inr(baseFare)}</Text>
                   </View>
@@ -577,7 +612,9 @@ export function InvoicePDF({
                       ? "Booking / Service Fee (Hotel)"
                       : isVisaInvoice
                         ? "Booking / Service Fee (Visa)"
-                        : "Booking / Service Fee (Domestic)"}
+                        : isActivityInvoice
+                          ? "Booking / Service Fee (Activity)"
+                          : "Booking / Service Fee (Domestic)"}
                   </Text>
                 </View>
                 <Text style={[styles.td, col.hsn]}>{hsnSac}</Text>

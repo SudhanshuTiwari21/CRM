@@ -58,6 +58,7 @@ export async function GET(request: Request) {
           hotelBooking: true,
           busBooking: true,
           visaBooking: true,
+          activityBooking: true,
         },
         orderBy: { createdAt: "desc" },
         skip: (page - 1) * limit,

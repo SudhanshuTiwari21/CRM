@@ -27,6 +27,9 @@ interface SendEmailParams {
   attachments?: EmailAttachment[];
   inlineAttachments?: EmailAttachment[];
   brandId?: BrandId;
+  replyTo?: string;
+  inReplyTo?: string;
+  references?: string;
 }
 
 function renderTemplate(template: string, vars: Record<string, string>) {
@@ -159,6 +162,9 @@ export async function sendEmail(params: SendEmailParams) {
         : {}),
       subject: params.subject,
       html: params.html,
+      ...(params.replyTo ? { replyTo: params.replyTo } : {}),
+      ...(params.inReplyTo ? { inReplyTo: params.inReplyTo } : {}),
+      ...(params.references ? { references: params.references } : {}),
       attachments: [...(params.inlineAttachments || []), ...(params.attachments || [])],
     });
 
