@@ -107,7 +107,7 @@ function missingConfigMessage(config: WhatsAppConfig) {
   const parts: string[] = [];
   if (!config.enabled) parts.push("enable WhatsApp in Settings");
   if (!config.accessToken) parts.push("set WHATSAPP_ACCESS_TOKEN in env");
-  if (!config.phoneNumberId) parts.push("set Phone Number ID in Settings or env");
+  if (!config.phoneNumberId) parts.push("set this brand's Phone Number ID in Settings");
   return `WhatsApp not configured (${parts.join(", ") || "missing settings"}).`;
 }
 

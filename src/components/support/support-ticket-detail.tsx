@@ -101,6 +101,9 @@ export function SupportTicketDetail({ ticketId }: { ticketId: string }) {
       toast.success(`Reply sent by email and WhatsApp. Ticket ${ticket?.reference || ""} is closed.`);
     } else if (whatsapp?.skipped) {
       toast.success(`Reply emailed. Ticket ${ticket?.reference || ""} is closed. WhatsApp was skipped: ${whatsapp.error || "no customer phone"}`);
+      if ((whatsapp.error || "").toLowerCase().includes("not configured")) {
+        toast.warning("Configure WhatsApp in Settings before ticket replies can be sent on WhatsApp.");
+      }
     } else {
       toast.success(`Reply emailed. Ticket ${ticket?.reference || ""} is closed. WhatsApp failed: ${whatsapp?.error || "not delivered"}`);
     }

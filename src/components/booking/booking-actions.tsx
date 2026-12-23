@@ -6,6 +6,7 @@ import { Loader2, Mail, FileText, MessageCircle } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import type { BookingStatus } from "@prisma/client";
+import { toastWhatsAppSetupIfNeeded } from "@/components/booking/whatsapp-setup-toast";
 
 interface BookingActionsProps {
   bookingId: string;
@@ -49,6 +50,9 @@ export function BookingActions({ bookingId, status }: BookingActionsProps) {
         } else if (wa?.skipped && wa.reason) {
           toast.success("Email sent");
           toast.message("WhatsApp skipped", { description: wa.reason });
+        } else if (wa?.skipped) {
+          toast.success("Email sent");
+          toastWhatsAppSetupIfNeeded(wa);
         } else if (wa?.error) {
           toast.success("Email sent");
           toast.error("WhatsApp failed", { description: wa.error });
@@ -60,7 +64,12 @@ export function BookingActions({ bookingId, status }: BookingActionsProps) {
       }
       router.refresh();
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Action failed");
+      const message = error instanceof Error ? error.message : "Action failed";
+      if (message.toLowerCase().includes("not configured")) {
+        toastWhatsAppSetupIfNeeded({ skipped: true, error: message });
+      } else {
+        toast.error(message);
+      }
     } finally {
       setLoading(null);
     }

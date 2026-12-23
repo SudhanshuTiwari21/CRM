@@ -13,8 +13,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     const body = await request.json();
     const { pnr, secondaryPnr, ticketNumbers } = sendItinerarySchema.parse(body);
 
-    await sendItineraryWithPnr(id, pnr, session.user.id, secondaryPnr, ticketNumbers);
-    return jsonOk({ success: true });
+    const notifications = await sendItineraryWithPnr(id, pnr, session.user.id, secondaryPnr, ticketNumbers);
+    return jsonOk({ success: true, whatsapp: notifications.whatsapp });
   } catch (error) {
     return handleApiError(error);
   }

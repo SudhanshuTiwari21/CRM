@@ -76,7 +76,11 @@ export async function createSmtpTransporter(brandId?: BrandId) {
   const config = await getSmtpConfig(brandId);
 
   if (!config.configured) {
-    throw new Error("SMTP not configured. Set SMTP_USER and SMTP_PASS in .env");
+    throw new Error(
+      config.requiresOwnMailbox
+        ? "TechRecoil Gmail is not configured. Save this brand's Gmail address and app password in Settings."
+        : "SMTP not configured. Set SMTP_USER and SMTP_PASS in .env"
+    );
   }
 
   const transportOptions: SMTPTransport.Options = {

@@ -5,6 +5,7 @@ import { attachFlightTracking } from "@/lib/services/flight-watch.service";
 import { offlineBookingSchema } from "@/lib/validators/booking";
 import { handleApiError, jsonOk, jsonError } from "@/lib/api-utils";
 import { getActiveDbBrand } from "@/lib/brand-context";
+import { getWhatsAppConfig } from "@/lib/whatsapp-config";
 import type { BookingStatus, BookingChannel, ProductType, Prisma } from "@prisma/client";
 
 export async function GET(request: Request) {
@@ -84,8 +85,17 @@ export async function POST(request: Request) {
       booking.productType === "FLIGHT"
         ? await attachFlightTracking(booking.id, session.user.id)
         : null;
+    const ticketWhatsAppAttempted = ["FLIGHT", "HOTEL", "VISA", "ACTIVITY"].includes(booking.productType);
+    const whatsapp = ticketWhatsAppAttempted ? await getWhatsAppConfig() : null;
 
-    return jsonOk({ ...booking, flightTracking }, 201);
+    return jsonOk(
+      {
+        ...booking,
+        flightTracking,
+        whatsappSetupRequired: Boolean(ticketWhatsAppAttempted && whatsapp && !whatsapp.phoneConfigured),
+      },
+      201
+    );
   } catch (error) {
     return handleApiError(error);
   }

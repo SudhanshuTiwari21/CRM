@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
+import { toastWhatsAppSetupIfNeeded } from "@/components/booking/whatsapp-setup-toast";
 import {
   Dialog,
   DialogContent,
@@ -119,6 +120,7 @@ export function ConfirmPnrDialog({
           ? "Supplier confirmation saved! Voucher sent to customer."
           : "PNR confirmed! Confirmation email sent to customer."
       );
+      toastWhatsAppSetupIfNeeded(null, Boolean(data.whatsappSetupRequired));
       setOpen(false);
       router.refresh();
     } catch (error) {

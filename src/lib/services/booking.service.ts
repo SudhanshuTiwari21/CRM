@@ -1290,7 +1290,7 @@ export async function sendItineraryWithPnr(
     where: { id: bookingId },
     data: { status: "TICKET_SENT", confirmedAt: new Date() },
   });
-  await sendBookingNotifications(bookingId, "booking_confirmed", {
+  const notifications = await sendBookingNotifications(bookingId, "booking_confirmed", {
     documentPaths: documents.map((doc) => doc.storagePath),
     userId,
   });
@@ -1301,6 +1301,8 @@ export async function sendItineraryWithPnr(
     action: "ITINERARY_SENT",
     details: { pnr, secondaryPnr },
   });
+
+  return notifications;
 }
 
 export async function resendBookingWhatsApp(bookingId: string, userId: string) {

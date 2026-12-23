@@ -1,5 +1,7 @@
 import { prisma } from "@/lib/db";
-import { getAgencySettings } from "@/lib/brand-context";
+import { fromDbBrand, getAgencySettings } from "@/lib/brand-context";
+import { getWhatsAppConfig } from "@/lib/whatsapp-config";
+import { WHATSAPP_SETUP_MESSAGE } from "@/lib/whatsapp-setup";
 import { getEmailLogoInlineAttachment } from "@/lib/email-logo";
 import { sendTemplatedEmail, getEmailAttachments } from "@/lib/mailer";
 import {
@@ -179,6 +181,11 @@ export async function sendBookingWhatsApp(
 
   if (!booking) {
     return { success: false, skipped: true, error: "Booking not found" };
+  }
+
+  const whatsappConfig = await getWhatsAppConfig(fromDbBrand(booking.brandId));
+  if (!whatsappConfig.phoneConfigured) {
+    return { success: false, skipped: true, error: WHATSAPP_SETUP_MESSAGE };
   }
 
   const contact = getBookingCustomerContact(booking);

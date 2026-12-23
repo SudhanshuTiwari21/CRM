@@ -1,6 +1,7 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { Sidebar } from "@/components/layout/sidebar";
+import { TechRecoilMailBanner } from "@/components/layout/techrecoil-mail-banner";
 import { PermissionRouteGate, PermissionsProvider } from "@/components/auth/permissions-provider";
 import { auth } from "@/lib/auth";
 import { isAuthDisabled } from "@/lib/auth-bypass";
@@ -31,6 +32,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
         <Sidebar />
         <main className="min-w-0 flex-1">
           <div className="mx-auto max-w-[1600px] px-4 py-6 pt-20 lg:px-8 lg:py-8 lg:pt-8">
+            <TechRecoilMailBanner />
             <PermissionRouteGate>{children}</PermissionRouteGate>
           </div>
         </main>

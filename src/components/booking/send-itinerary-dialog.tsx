@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
+import { toastWhatsAppSetupIfNeeded } from "@/components/booking/whatsapp-setup-toast";
 import {
   Dialog,
   DialogContent,
@@ -41,6 +42,7 @@ export function SendItineraryDialog({ bookingId, isRoundTrip, trigger }: SendIti
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Failed to send itinerary");
       toast.success("Itinerary sent to customer");
+      toastWhatsAppSetupIfNeeded(data.whatsapp);
       setOpen(false);
       router.refresh();
     } catch (error) {

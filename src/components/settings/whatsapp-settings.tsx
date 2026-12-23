@@ -114,7 +114,7 @@ export function WhatsAppSettings({
           WhatsApp Cloud API
         </CardTitle>
         <CardDescription>
-          Sends the approved booking template with the voucher or ticket PDF, alongside email. Uses Meta WhatsApp Business Cloud API.
+          Sends the approved booking template with the voucher or ticket PDF, alongside email. Each brand must save its own WhatsApp phone number. Messages are not sent until that number is configured.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-6">

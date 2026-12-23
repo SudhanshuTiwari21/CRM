@@ -10,6 +10,7 @@ import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { usePermissions } from "@/components/auth/permissions-provider";
+import { useBranding } from "@/components/branding/branding-provider";
 
 interface SmtpStatus {
   configured: boolean;
@@ -19,6 +20,7 @@ interface SmtpStatus {
   from: string;
   secure: boolean;
   passwordSaved?: boolean;
+  requiresOwnMailbox?: boolean;
 }
 
 interface SmtpSettingsProps {
@@ -33,6 +35,8 @@ interface SmtpSettingsProps {
 export function SmtpSettings({ smtpHost, smtpPort, smtpUser, smtpFrom, smtpPassSet, onSave }: SmtpSettingsProps) {
   const { data: session } = useSession();
   const { can } = usePermissions();
+  const { brand } = useBranding();
+  const requiresOwnMailbox = brand.id === "techrecoil";
   const [status, setStatus] = useState<SmtpStatus | null>(null);
   const [testTo, setTestTo] = useState("");
   const [loading, setLoading] = useState(false);
@@ -121,7 +125,7 @@ export function SmtpSettings({ smtpHost, smtpPort, smtpUser, smtpFrom, smtpPassS
               <p><span className="text-muted-foreground">Host:</span> {status.host}:{status.port}</p>
               <p><span className="text-muted-foreground">User:</span> {status.user || "-"}</p>
               <p><span className="text-muted-foreground">From:</span> {status.from || "-"}</p>
-              <p><span className="text-muted-foreground">App password:</span> {status.passwordSaved || smtpPassSet ? "Saved for this brand" : "Using the server fallback until saved"}</p>
+              <p><span className="text-muted-foreground">App password:</span> {status.passwordSaved || smtpPassSet ? "Saved for this brand" : requiresOwnMailbox || status.requiresOwnMailbox ? "Required before TechRecoil can send mail" : "Using the server fallback until saved"}</p>
             </div>
           )}
         </CardContent>
@@ -131,8 +135,10 @@ export function SmtpSettings({ smtpHost, smtpPort, smtpUser, smtpFrom, smtpPassS
         <CardHeader>
           <CardTitle className="text-base">SMTP Settings</CardTitle>
           <CardDescription>
-            Each brand sends from its own Gmail account. Enable 2-Step Verification, create an App Password at myaccount.google.com/apppasswords, and save it here.
-            The From address must match that Gmail account or a verified alias. Leave the password blank to keep the saved one.
+            {requiresOwnMailbox
+              ? "TechRecoil must send from its own Gmail. Save this brand's Gmail address and app password here. Server fallback mail is disabled for TechRecoil."
+              : "Each brand sends from its own Gmail account. Enable 2-Step Verification, create an App Password at myaccount.google.com/apppasswords, and save it here."}
+            {" "}The From address must match that Gmail account or a verified alias. Leave the password blank to keep the saved one.
           </CardDescription>
         </CardHeader>
         <CardContent className="grid gap-4 sm:grid-cols-2">

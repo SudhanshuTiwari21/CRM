@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { usePermissions } from "@/components/auth/permissions-provider";
 import { Loader2, MessageCircle } from "lucide-react";
 import { toast } from "sonner";
+import { WHATSAPP_SETUP_MESSAGE } from "@/lib/whatsapp-setup";
 import { Button } from "@/components/ui/button";
 
 export function ResendWhatsAppButton({
@@ -28,7 +29,12 @@ export function ResendWhatsAppButton({
       toast.success("WhatsApp message resent with the voucher");
       router.refresh();
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Failed to resend WhatsApp message");
+      const message = error instanceof Error ? error.message : "Failed to resend WhatsApp message";
+      if (message.toLowerCase().includes("not configured")) {
+        toast.warning(WHATSAPP_SETUP_MESSAGE);
+      } else {
+        toast.error(message);
+      }
       router.refresh();
     } finally {
       setLoading(false);

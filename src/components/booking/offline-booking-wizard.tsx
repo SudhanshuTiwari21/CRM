@@ -6,6 +6,7 @@ import { useForm, useFieldArray, type Resolver } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { toast } from "sonner";
+import { toastWhatsAppSetupIfNeeded } from "@/components/booking/whatsapp-setup-toast";
 import { Loader2, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -980,6 +981,7 @@ export function OfflineBookingWizard() {
       if (!ok) throw new Error(error);
 
       toast.success("Booking created successfully");
+      toastWhatsAppSetupIfNeeded(null, Boolean(result.whatsappSetupRequired));
       const flightTracking = result.flightTracking as
         | { configured?: boolean; started?: boolean; message?: string }
         | null

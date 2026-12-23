@@ -1,4 +1,4 @@
-import { getAgencySettings } from "@/lib/brand-context";
+import { getActiveBrandId, getAgencySettings } from "@/lib/brand-context";
 import type { BrandId } from "@/lib/branding";
 import { decryptSecret } from "@/lib/secret-box";
 
@@ -11,6 +11,7 @@ export interface SmtpConfig {
   from: string;
   configured: boolean;
   passwordSaved: boolean;
+  requiresOwnMailbox: boolean;
 }
 
 function normalizeAppPassword(pass: string) {
@@ -27,20 +28,24 @@ function brandPassword(encrypted: string | null | undefined) {
 }
 
 export async function getSmtpConfig(brandId?: BrandId): Promise<SmtpConfig> {
-  const agency = await getAgencySettings(brandId);
+  const resolvedBrand = brandId ?? (await getActiveBrandId());
+  const agency = await getAgencySettings(resolvedBrand);
+  // TechRecoil must use its own Gmail. Book to Roam can keep the server mailbox until it saves one.
+  const requiresOwnMailbox = resolvedBrand === "techrecoil";
 
-  const host = agency?.smtpHost || process.env.SMTP_HOST || "smtp.gmail.com";
+  const host = agency?.smtpHost || (requiresOwnMailbox ? "smtp.gmail.com" : process.env.SMTP_HOST || "smtp.gmail.com");
   const port = agency?.smtpPort || parseInt(process.env.SMTP_PORT || "587", 10);
-  const user = agency?.smtpUser || process.env.SMTP_USER || "";
+  const user = requiresOwnMailbox ? agency?.smtpUser || "" : agency?.smtpUser || process.env.SMTP_USER || "";
   const savedPass = brandPassword(agency?.smtpPass);
   const envUser = process.env.SMTP_USER || "";
   const envPass = normalizeAppPassword(process.env.SMTP_PASS || "");
-  // Keep the current mailbox working until this brand saves its own app password.
-  const pass = savedPass || (!agency?.smtpUser || agency.smtpUser === envUser ? envPass : "");
+  const pass = requiresOwnMailbox
+    ? savedPass
+    : savedPass || (!agency?.smtpUser || agency.smtpUser === envUser ? envPass : "");
   const secure = port === 465;
 
   // Gmail requires the From address to match the authenticated account (or a verified alias).
-  const envFrom = process.env.SMTP_FROM || "";
+  const envFrom = requiresOwnMailbox ? "" : process.env.SMTP_FROM || "";
   const agencyFrom = agency?.smtpFrom || "";
   const from =
     agencyFrom ||
@@ -56,6 +61,7 @@ export async function getSmtpConfig(brandId?: BrandId): Promise<SmtpConfig> {
     from,
     configured: Boolean(user && pass),
     passwordSaved: Boolean(savedPass),
+    requiresOwnMailbox,
   };
 }
 
@@ -68,5 +74,6 @@ export function getSmtpStatus(config: SmtpConfig) {
     from: config.from,
     secure: config.secure,
     passwordSaved: config.passwordSaved,
+    requiresOwnMailbox: config.requiresOwnMailbox,
   };
 }
