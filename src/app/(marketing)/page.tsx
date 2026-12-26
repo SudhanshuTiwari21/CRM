@@ -128,12 +128,12 @@ export default function VoyndraHomePage() {
           <p className="v-kicker">After the sale</p>
           <h2 className="mt-3 text-4xl font-semibold">The trip is not finished when the ticket is issued</h2>
           <p className="mt-4 text-sm leading-7 text-[#0C2230]/70">
-            Flights move. Visas wait. Customers write back. A cancellation starts a refund that takes days. Voyndra keeps those follow-ups on the agency desk, and the customer hears from the agency number and mailbox, not from a consultant's personal phone.
+            Flights move. Visas wait. Customers write back. A cancellation starts a refund that takes days. Voyndra keeps those follow-ups on the agency desk, and the customer hears from the agency number and mailbox, not from a personal phone.
           </p>
           <ul className="mt-5 space-y-2 text-sm text-[#0C2230]/80">
             <li>Support email becomes a ticket the team can answer.</li>
             <li>Cancellation and refund stages stay in one queue.</li>
-            <li>WhatsApp updates go out from the agency's own number, when that number is connected.</li>
+            <li>WhatsApp updates go out from the agency number, when that number is connected.</li>
           </ul>
         </div>
       </section>
@@ -143,7 +143,7 @@ export default function VoyndraHomePage() {
           <p className="v-kicker">Your name, not ours</p>
           <h2 className="mt-3 max-w-3xl text-4xl font-semibold">The customer should see the agency they booked with</h2>
           <p className="mt-4 max-w-2xl text-sm leading-7 text-white/70">
-            Each agency gets its own login, logo, data, mailbox, and WhatsApp settings. One agency cannot open another agency's customers or bookings.
+            Each agency gets its own login, logo, data, mailbox, and WhatsApp settings. One agency cannot open the customers or bookings of another agency.
           </p>
           <div className="mt-8 grid gap-4 md:grid-cols-2">
             <img src="/photos/windows.jpg" alt="London at dusk, one of the trips an agency sells" className="h-64 w-full rounded-2xl object-cover" />
