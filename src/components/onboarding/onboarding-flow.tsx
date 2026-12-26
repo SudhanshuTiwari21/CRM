@@ -25,7 +25,6 @@ import {
   EMAIL_ONBOARDING_TEMPLATES,
   ONBOARDING_STEPS,
   ONBOARDING_STORAGE_KEY,
-  PLATFORM_HANDLED_SECRETS,
   WHATSAPP_ONBOARDING_TEMPLATES,
   emptyOnboardingDraft,
   requiredBrandReady,
@@ -268,20 +267,6 @@ export function OnboardingFlow() {
                     </div>
                   ))}
                 </div>
-                <Instruction title="What this preview does">
-                  <p>This flow is separate from the live CRM so you can review the experience. Values stay in this browser only. Book to Roam and TechRecoil settings are not changed.</p>
-                  <p>When this is later joined to the main CRM, the same steps will save into that agency’s Settings.</p>
-                </Instruction>
-                <Instruction title="Already handled by the platform">
-                  <p>You do not need to create these. They belong to the SaaS company, not the agency.</p>
-                  <ul className="list-disc space-y-1 pl-5">
-                    {PLATFORM_HANDLED_SECRETS.map((item) => (
-                      <li key={item.name}>
-                        <span className="font-medium text-stone-800">{item.name}</span> — {item.purpose}
-                      </li>
-                    ))}
-                  </ul>
-                </Instruction>
               </div>
             )}
 
@@ -754,9 +739,6 @@ export function OnboardingFlow() {
                     detail={`${waitingTemplates.map((template) => template.name).join(", ")} ${waitingTemplates.length === 1 ? "is" : "are"} with Meta. Email continues as usual.`}
                   />
                 ) : null}
-                <Instruction title="What happens after this preview">
-                  <p>This screen is not connected to live Settings yet. When it is integrated, Finish will open the agency dashboard and keep a small checklist for anything skipped.</p>
-                </Instruction>
               </div>
             )}
           </div>
@@ -776,8 +758,8 @@ export function OnboardingFlow() {
                   Continue <ArrowRight />
                 </Button>
               ) : (
-                <Button type="button" className="bg-teal-800 hover:bg-teal-900" onClick={() => toast.success("Preview complete. Live CRM integration comes next.")}>
-                  Finish preview
+                <Button type="button" className="bg-teal-800 hover:bg-teal-900" onClick={() => toast.success("Setup complete")}>
+                  Finish
                 </Button>
               )}
             </div>

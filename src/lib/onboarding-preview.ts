@@ -177,13 +177,6 @@ export const EMAIL_ONBOARDING_TEMPLATES = [
   },
 ];
 
-export const PLATFORM_HANDLED_SECRETS = [
-  { name: "AUTH_SECRET", purpose: "Signs login sessions and encrypts saved secrets" },
-  { name: "DATABASE_URL", purpose: "Connects the CRM to its database" },
-  { name: "CRON_SECRET", purpose: "Protects support-inbox and reminder jobs" },
-  { name: "APP_URL", purpose: "Public address used in emails and webhooks" },
-];
-
 export function emptyOnboardingDraft(): OnboardingDraft {
   return {
     step: "welcome",
