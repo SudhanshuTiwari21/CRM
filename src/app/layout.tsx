@@ -14,8 +14,8 @@ export async function generateMetadata(): Promise<Metadata> {
   const preset = getBrandPreset(slug === "tr" ? "techrecoil" : "book-to-roam");
   if (slug !== "tr" && slug !== "btr") {
     return {
-      title: "Travel CRM",
-      description: "Travel CRM for flights, hotels, and buses",
+      title: "Voyndra — white-label CRM for travel agencies",
+      description: "Voyndra gives each travel agency its own branded workspace for bookings, packages, invoices, support, and WhatsApp.",
     };
   }
   return {

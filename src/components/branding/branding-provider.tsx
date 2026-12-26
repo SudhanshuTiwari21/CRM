@@ -25,6 +25,7 @@ import {
   type BrandSlug,
 } from "@/lib/crm-path";
 import { fromDbBrand } from "@/lib/brand-context-client";
+import { isMarketingPath } from "@/lib/voyndra-site";
 
 interface BrandingContextValue {
   brandId: BrandId;
@@ -91,6 +92,10 @@ export function BrandingProvider({ children }: { children: ReactNode }) {
   }, [brandId, slug, refreshKey]);
 
   useEffect(() => {
+    if (isMarketingPath(pathname)) {
+      delete document.documentElement.dataset.brand;
+      return;
+    }
     document.documentElement.dataset.brand = brandId;
     if (pathname === "/onboarding" || pathname.startsWith("/onboarding/")) {
       document.title = "Agency onboarding preview";

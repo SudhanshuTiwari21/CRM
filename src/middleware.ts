@@ -96,13 +96,7 @@ export default auth((req) => {
     return withBrandCookie(res, parsed.slug);
   }
 
-  if (pathname === "/login") {
-    const url = new URL(`/${slugFromCookie(req)}/login`, publicOrigin(req));
-    url.search = req.nextUrl.search;
-    return NextResponse.redirect(url);
-  }
-
-  if (isUnprefixedCrmPath(pathname)) {
+  if (isUnprefixedCrmPath(pathname) && pathname !== "/login" && !pathname.startsWith("/login/")) {
     const url = new URL(`/${slugFromCookie(req)}${pathname}`, publicOrigin(req));
     url.search = req.nextUrl.search;
     return NextResponse.redirect(url);

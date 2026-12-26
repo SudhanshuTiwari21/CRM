@@ -1,0 +1,105 @@
+.voyndra-site {
+  --v-ink: #07141d;
+  --v-navy: #0c2230;
+  --v-teal: #1ec8b8;
+  --v-teal-deep: #0e8a80;
+  --v-gold: #e0b15a;
+  --v-mist: #eef4f6;
+  --v-card: #ffffff;
+  --v-line: rgba(12, 34, 48, 0.1);
+  --v-muted: rgba(12, 34, 48, 0.66);
+  background: #f4f7f8;
+  color: var(--v-navy);
+  font-family: var(--font-sora), ui-sans-serif, system-ui, sans-serif;
+}
+
+.voyndra-site h1,
+.voyndra-site h2,
+.voyndra-site h3,
+.voyndra-site .v-display {
+  font-family: var(--font-sora), ui-sans-serif, system-ui, sans-serif;
+  letter-spacing: -0.04em;
+}
+
+.v-card {
+  border: 1px solid var(--v-line);
+  background: var(--v-card);
+  border-radius: 1.5rem;
+  transition: transform 180ms ease, border-color 180ms ease, box-shadow 180ms ease;
+}
+
+.v-card:hover {
+  transform: translateY(-3px);
+  border-color: rgba(30, 200, 184, 0.45);
+  box-shadow: 0 18px 40px rgba(7, 20, 29, 0.08);
+}
+
+.v-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  background: var(--v-teal);
+  color: #042028;
+  font-weight: 600;
+  transition: transform 160ms ease, background 160ms ease;
+}
+
+.v-btn:hover {
+  transform: translateY(-1px);
+  background: #49d6c8;
+}
+
+.v-btn-ghost {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  color: white;
+  transition: background 160ms ease, border-color 160ms ease;
+}
+
+.v-btn-ghost:hover {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.35);
+}
+
+.v-kicker {
+  color: var(--v-teal);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+}
+
+@keyframes v-rise {
+  from { opacity: 0; transform: translateY(16px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes v-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-8px); }
+}
+
+@keyframes v-dash {
+  to { stroke-dashoffset: -240; }
+}
+
+@keyframes v-marquee {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
+}
+
+.v-rise { animation: v-rise 700ms ease both; }
+.v-float { animation: v-float 5.5s ease-in-out infinite; }
+.v-route { stroke-dasharray: 8 10; animation: v-dash 8s linear infinite; }
+.v-marquee { animation: v-marquee 28s linear infinite; }
+
+@media (prefers-reduced-motion: reduce) {
+  .v-rise, .v-float, .v-route, .v-marquee, .v-card, .v-btn {
+    animation: none;
+    transition: none;
+  }
+}
