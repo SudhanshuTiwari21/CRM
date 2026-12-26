@@ -29,9 +29,9 @@ export default function WhiteLabelPage() {
         </div>
         <div className="mt-8 grid gap-4 md:grid-cols-2">
           {[
-            ["Own name", "The CRM, login page, and documents use the agency display name."],
+            ["Own name", "The CRM and customer documents use the agency display name."],
             ["Own logo", "The agency uploads its logo for the workspace and customer documents."],
-            ["Own login", "Each agency signs in through its own login URL."],
+            ["Own login", "Staff sign in with their own account. The login page opens that agency's desk."],
             ["Own data", "Customers, bookings, invoices, and tickets stay inside that agency."],
             ["Own mailbox", "Confirmations and support replies go out from the agency Gmail."],
             ["Own WhatsApp", "Messages use the agency WhatsApp Business number when it is configured."],

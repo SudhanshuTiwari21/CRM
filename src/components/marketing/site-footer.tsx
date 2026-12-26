@@ -42,7 +42,7 @@ export function SiteFooter() {
         <div className="space-y-3">
           <VoyndraLogo light />
           <p className="max-w-xs text-sm text-white/60">
-            The agency desk for bookings, tickets, invoices, refunds, and customer replies. Each brand keeps its own login and data.
+            The agency desk for bookings, tickets, invoices, refunds, and customer replies. Each brand keeps its own data.
           </p>
         </div>
         {columns.map((column) => (

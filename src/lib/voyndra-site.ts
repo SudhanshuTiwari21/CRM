@@ -120,7 +120,7 @@ export const featurePages = [
     summary: "Each agency keeps its own data, login, logo, mailbox, and WhatsApp number.",
     points: [
       "Customers, bookings, hotels, airlines, and invoices stay inside that agency.",
-      "Staff sign in through the agency login URL.",
+      "Staff sign in on the same login page. The account decides which desk opens.",
       "Mail and WhatsApp go out from the agency's own configured accounts.",
       "One agency cannot open another agency's records.",
     ],
@@ -222,7 +222,7 @@ export const faqs = [
   },
   {
     q: "How do existing agencies sign in?",
-    a: "Use the login chooser, then open the agency login. Book to Roam and TechRecoil already have their own login pages.",
+    a: "Use one login page. Your email and password open the desk that belongs to that account.",
   },
 ];
 

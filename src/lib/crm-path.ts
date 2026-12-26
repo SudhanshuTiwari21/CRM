@@ -66,7 +66,8 @@ export function isUnprefixedCrmPath(pathname: string): boolean {
 }
 
 export function loginPathForSlug(slug: BrandSlug): string {
-  return `/${slug}/login`;
+  void slug;
+  return "/login";
 }
 
 export function dashboardPathForSlug(slug: BrandSlug): string {

@@ -13,13 +13,10 @@ export default function SuperAdminEntryPage() {
       />
       <section className="mx-auto max-w-3xl px-4 py-12 sm:px-6">
         <div className="v-card p-6 text-sm text-[#0C2230]/75">
-          <p>If you work inside a travel agency, use the agency login instead.</p>
-          <div className="mt-5 flex gap-3">
+          <p>If you work inside a travel agency, sign in with your work email. The same login opens the desk that belongs to that account.</p>
+          <div className="mt-5">
             <Link href="/login" className="v-btn px-4 py-2 text-sm">
-              Back to login chooser
-            </Link>
-            <Link href="/btr/login" className="rounded-full border border-[#0C2230]/15 px-4 py-2 font-medium">
-              Book to Roam login
+              Sign in
             </Link>
           </div>
         </div>

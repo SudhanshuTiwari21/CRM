@@ -56,27 +56,18 @@ const nextAuth = NextAuth({
               ? "BOOK_TO_ROAM"
               : null;
 
-          const brandCookie = (await import("next/headers").then((m) => m.cookies()).catch(() => null))
-            ?.get?.("crm-active-brand")?.value;
-          const cookieBrand =
-            brandCookie === "techrecoil"
-              ? "TECHRECOIL"
-              : brandCookie === "book-to-roam"
-                ? "BOOK_TO_ROAM"
-                : null;
-
-          const brandId = requestedBrand || cookieBrand;
-          if (!brandId) return null;
-
           const email = String(credentials.email).trim().toLowerCase();
-          const user = await prisma.user.findFirst({
-            where: { email, brandId, active: true },
+          const candidates = await prisma.user.findMany({
+            where: { email, active: true },
           });
+          const matches: typeof candidates = [];
+          for (const candidate of candidates) {
+            if (await compare(credentials.password as string, candidate.passwordHash)) matches.push(candidate);
+          }
+          if (matches.length !== 1) return null;
 
-          if (!user) return null;
-
-          const valid = await compare(credentials.password as string, user.passwordHash);
-          if (!valid) return null;
+          const user = matches[0];
+          if (requestedBrand && user.brandId !== requestedBrand) return null;
 
           const ticket = typeof credentials.ticket === "string" ? credentials.ticket : "";
           const secondFactorOk = await consumeTicket(user.id, ticket, "login");

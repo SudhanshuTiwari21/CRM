@@ -23,7 +23,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
 
   if (!isAuthDisabled()) {
     const sessionSlug = slugFromBrandId(fromDbBrand(session.user.brandId));
-    if (sessionSlug !== slug) redirect(loginPathForSlug(slug));
+    if (sessionSlug !== slug) redirect(`/${sessionSlug}/dashboard`);
   }
 
   return (
