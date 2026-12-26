@@ -92,11 +92,15 @@ export function BrandingProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     document.documentElement.dataset.brand = brandId;
-    document.title = `${brand.companyName} CRM`;
+    if (pathname === "/onboarding" || pathname.startsWith("/onboarding/")) {
+      document.title = "Agency onboarding preview";
+    } else {
+      document.title = `${brand.companyName} CRM`;
+    }
     return () => {
       delete document.documentElement.dataset.brand;
     };
-  }, [brand.companyName, brandId]);
+  }, [brand.companyName, brandId, pathname]);
 
   const value = useMemo<BrandingContextValue>(
     () => ({

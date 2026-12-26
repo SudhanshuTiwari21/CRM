@@ -36,6 +36,11 @@ export default async function Home() {
           <h1 className="text-3xl font-semibold tracking-tight">Choose a dashboard</h1>
           <p className="text-sm text-white/60">Each agency has its own login and workspace.</p>
         </div>
+        <p className="text-center text-sm">
+          <Link href="/onboarding" className="text-sky-300 underline-offset-4 hover:underline">
+            Preview agency onboarding
+          </Link>
+        </p>
         <div className="grid gap-4 sm:grid-cols-2">
           {crmLinks.map((item) => (
             <Link

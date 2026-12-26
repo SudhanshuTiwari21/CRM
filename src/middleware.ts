@@ -32,6 +32,7 @@ function withBrandCookie(res: NextResponse, slug: BrandSlug) {
 
 function isPublicPath(pathname: string) {
   if (pathname === "/" || pathname === "/login" || pathname.startsWith("/login/")) return true;
+  if (pathname === "/onboarding" || pathname.startsWith("/onboarding/")) return true;
   if (pathname === "/btr/login" || pathname.startsWith("/btr/login/")) return true;
   if (pathname === "/tr/login" || pathname.startsWith("/tr/login/")) return true;
   if (pathname.startsWith("/api/auth")) return true;
