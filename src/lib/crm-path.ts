@@ -73,3 +73,7 @@ export function loginPathForSlug(slug: BrandSlug): string {
 export function dashboardPathForSlug(slug: BrandSlug): string {
   return `/${slug}/dashboard`;
 }
+
+export function slugFromSessionBrand(brand: string | null | undefined): BrandSlug {
+  return brand === "TECHRECOIL" || brand === "techrecoil" || brand === "tr" ? "tr" : "btr";
+}

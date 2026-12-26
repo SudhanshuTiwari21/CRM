@@ -9,6 +9,7 @@ import {
   isUnprefixedCrmPath,
   loginPathForSlug,
   parseCrmPath,
+  slugFromSessionBrand,
   type BrandSlug,
 } from "@/lib/crm-path";
 
@@ -76,6 +77,13 @@ export default auth((req) => {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
     return loginRedirect(req, slug);
+  }
+
+  if (!isAuthDisabled() && loggedIn && parsed.slug && isProtectedPath(pathname)) {
+    const sessionSlug = slugFromSessionBrand(req.auth?.user?.brandId);
+    if (sessionSlug !== parsed.slug) {
+      return loginRedirect(req, parsed.slug);
+    }
   }
 
   if (parsed.slug) {

@@ -6,7 +6,7 @@ import { PermissionRouteGate, PermissionsProvider } from "@/components/auth/perm
 import { auth } from "@/lib/auth";
 import { isAuthDisabled } from "@/lib/auth-bypass";
 import { fromDbBrand } from "@/lib/brand-context";
-import { loginPathForSlug, slugFromBrandId, type BrandSlug } from "@/lib/crm-path";
+import { dashboardPathForSlug, loginPathForSlug, slugFromBrandId, type BrandSlug } from "@/lib/crm-path";
 
 /** Dashboard pages use Prisma/auth - skip static prerender at build time (Vercel). */
 export const dynamic = "force-dynamic";
@@ -23,7 +23,9 @@ export default async function DashboardLayout({ children }: { children: React.Re
 
   if (!isAuthDisabled()) {
     const sessionSlug = slugFromBrandId(fromDbBrand(session.user.brandId));
-    if (sessionSlug !== slug) redirect(`/${sessionSlug}/dashboard`);
+    if (sessionSlug !== slug) {
+      redirect(`${loginPathForSlug(slug)}?callbackUrl=${encodeURIComponent(dashboardPathForSlug(slug))}`);
+    }
   }
 
   return (

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { getSession, signIn } from "next-auth/react";
+import { getSession, signIn, signOut } from "next-auth/react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { startAuthentication, startRegistration, browserSupportsWebAuthn } from "@simplewebauthn/browser";
 import { Loader2 } from "lucide-react";
@@ -10,10 +10,23 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { toast } from "sonner";
-import { dashboardPathForSlug, type BrandSlug } from "@/lib/crm-path";
+import { dashboardPathForSlug, parseCrmPath, slugFromSessionBrand, type BrandSlug } from "@/lib/crm-path";
 
 function slugFromBrand(brand: string | undefined): BrandSlug {
-  return brand === "TECHRECOIL" ? "tr" : "btr";
+  return slugFromSessionBrand(brand);
+}
+
+function callbackSlug(raw: string | null): BrandSlug | null {
+  if (!raw) return null;
+  let path = raw;
+  if (!(raw.startsWith("/") && !raw.startsWith("//"))) {
+    try {
+      path = new URL(raw).pathname;
+    } catch {
+      return null;
+    }
+  }
+  return parseCrmPath(path).slug;
 }
 
 function safeCallbackPath(raw: string | null, slug: BrandSlug) {
@@ -62,7 +75,19 @@ export function LoginForm() {
     }
     const session = await getSession();
     const slug = slugFromBrand(session?.user?.brandId);
-    router.push(safeCallbackPath(searchParams.get("callbackUrl"), slug));
+    const callbackUrl = searchParams.get("callbackUrl");
+    const requestedSlug = callbackSlug(callbackUrl);
+    if (requestedSlug && requestedSlug !== slug) {
+      await signOut({ redirect: false });
+      toast.error(
+        requestedSlug === "tr"
+          ? "This account belongs to Book to Roam. Sign in with the TechRecoil login."
+          : "This account belongs to TechRecoil. Sign in with the Book to Roam login."
+      );
+      setStep("password");
+      return;
+    }
+    router.push(safeCallbackPath(callbackUrl, slug));
     router.refresh();
   }
 
